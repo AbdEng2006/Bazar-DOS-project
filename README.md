@@ -1,2 +1,49 @@
-# Bazar-DOS-project
-A distributed online bookstore built with RESTful microservices, Flask, SQLite, and Docker.
+# Bazar.com — DOS Lab 1
+
+A distributed online bookstore project for **Distributed and Operating Systems (Fall 2026)**.
+
+## Project Overview
+
+Bazar.com is a small bookstore that sells four books across two topics: **Distributed Systems** and **Undergraduate School**. The goal of this lab is to design, implement, deploy, and test a multi-tier application made of independent services communicating through HTTP REST APIs.
+
+## Required Architecture
+
+| Service | Responsibility |
+| --- | --- |
+| Frontend | Receives client requests and exposes search, info, and purchase operations |
+| Catalog | Stores book details (topic, price, quantity) and supports queries and updates |
+| Order | Processes purchases, consults the catalog, adjusts stock, and records orders |
+
+The three services must run independently in **three Linux Docker containers**, managed by **Docker Compose**. Services must be able to communicate via HTTP REST calls, and responses use JSON.
+
+## Core Operations
+
+- `search(topic)` — list books matching a topic.
+- `info(item_number)` — retrieve information about a book.
+- `purchase(item_number)` — attempt to buy one copy, if available.
+
+The catalog must support query-by-topic, query-by-item, and updates to price or stock. The order service must keep a persistent record of orders.
+
+## Lab Requirements
+
+- Support concurrent requests.
+- Persist catalog and order data on disk.
+- Use a lightweight implementation and a simple data store (e.g., CSV or SQLite).
+- Run and demonstrate the three services using Docker Compose.
+- Test requests and capture relevant output/logs.
+- Maintain meaningful Git history with multiple descriptive commits.
+- Submit source code, output samples, and a 2–3 page design report (in `docs/`).
+
+A GUI is **optional** according to the lab specification.
+
+## Project Status
+
+**Planning / architecture review.** Programming language, framework, database choice, API details, and any optional GUI have not been finalized.
+
+## Collaboration
+
+Work is coordinated through GitHub. We plan to use feature branches, clear commit messages, and pull requests for review before merging into `main`.
+
+## Source
+
+Course handout: *Lab 1 — Bazar.com: A Multi-tier Online Book Store*.
