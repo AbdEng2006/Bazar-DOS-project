@@ -4,9 +4,22 @@
 
 Bazar.com is a Distributed and Operating Systems (DOS) lab project developed by a two-member team. We aim to maintain understandable code, clear documentation, and an organized development history.
 
-Both team members can contribute to any part of the project. The technology stack has not yet been finalized.
+Both team members can contribute to any part of the project.
 
-## 2. Branching Strategy
+## 2. Technology Stack
+
+The project uses the following technologies:
+
+- **Next.js:** Provides the graphical user interface (GUI) for user interactions.
+- **Java (Spark Java):** Implements the frontend server and REST API communication.
+- **Java Backend Services:** Implement the Catalog and Order services.
+- **SQLite:** Provides persistent data storage.
+- **Docker:** Supports containerization and distributed deployment.
+- **Git & GitHub:** Support version control and team collaboration.
+
+The system components are developed independently and communicate through HTTP REST APIs using JSON.
+
+## 3. Branching Strategy
 
 - `main` is the project's stable integration branch.
 - **All changes**, including small documentation fixes, must be proposed through a Pull Request (PR). Do not commit or push directly to `main`.
@@ -18,7 +31,7 @@ Both team members can contribute to any part of the project. The technology stac
   - `docs/system-design`
   - `chore/project-setup`
 
-## 3. Commit Messages
+## 4. Commit Messages
 
 Use short, meaningful commit messages, preferably in this format:
 
@@ -35,7 +48,7 @@ Common types: `feat` (feature), `fix` (bug fix), `docs` (documentation), `test` 
 
 Make multiple focused commits during development rather than one large final commit, as required by the lab.
 
-## 4. Pull Request Workflow
+## 5. Pull Request Workflow
 
 1. Update your local `main` branch.
 2. Create a new branch for the task.
@@ -48,7 +61,7 @@ Make multiple focused commits during development rather than one large final com
 
 No change should bypass a PR, including README or configuration updates.
 
-## 5. Testing Before Merge
+## 6. Testing Before Merge
 
 Before merging:
 - Confirm the modified functionality works.
@@ -59,7 +72,7 @@ Before merging:
 
 Testing tools and commands will be documented once the implementation stack is selected.
 
-## 6. API and Architecture Changes
+## 7. API and Architecture Changes
 
 Communicate changes that may affect the other team member **before implementation**, including:
 - REST endpoint paths or HTTP methods
@@ -70,11 +83,11 @@ Communicate changes that may affect the other team member **before implementatio
 
 Update the relevant API/design documentation alongside the code. Self-merge is still permitted after testing and coordination.
 
-## 7. Documentation and Deliverables
+## 8. Documentation and Deliverables
 
 Keep the README current with setup and run instructions. Place the required design report and captured program output in `docs/` as directed by Lab 1. Document known limitations, trade-offs, and important design choices.
 
-## 8. Shared Responsibility
+## 9. Shared Responsibility
 
 Both team members share responsibility for implementing requirements, testing, debugging, documentation, and maintaining a clear Git history. Task ownership can change as the project develops.
 
