@@ -47,3 +47,26 @@ Work is coordinated through GitHub. We plan to use feature branches, clear commi
 ## Source
 
 Course handout: *Lab 1 — Bazar.com: A Multi-tier Online Book Store*.
+
+## Project Structure
+
+Bazar.com is organized as a monorepo containing a separate GUI application and three independent backend services.
+
+```text
+DOS-Project/
+├── DOS-GUI/                   # Next.js web interface (planned)
+├── DOS-backend/
+│   ├── frontend-service/      # Handles incoming requests and routes them
+│   ├── catalog-service/       # Manages book data and inventory
+│   └── order-service/         # Processes purchases and records orders
+├── docs/                      # Design documentation and test outputs (planned)
+├── README.md
+├── CONTRIBUTING.md
+└── .gitignore
+```
+
+Each backend service is an independent Java Maven project with its own `pom.xml`. The services will communicate through HTTP REST APIs using JSON.
+
+The Next.js GUI is an optional presentation layer above the required frontend service. It does not replace any of the three microservices.
+
+**Current status:** The three backend Maven projects have been initialized. REST endpoints, persistence, Docker deployment, and the GUI are not implemented yet.
