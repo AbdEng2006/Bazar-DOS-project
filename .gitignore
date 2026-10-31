@@ -1,0 +1,17 @@
+# IntelliJ IDEA
+.idea/
+*.iml
+
+# Maven build output
+target/
+
+# Java
+*.class
+
+# Environment and secrets
+.env
+.env.*
+
+# Node.js / Next.js
+node_modules/
+.next/
