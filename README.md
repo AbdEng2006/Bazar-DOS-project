@@ -38,7 +38,7 @@ A GUI is **optional** according to the lab specification.
 
 ## Project Status
 
-**Planning / architecture review.** Programming language, framework, database choice, API details, and any optional GUI have not been finalized.
+**Project Foundation.** The optional Next.js GUI has a working placeholder page. The backend uses three independent Java Maven projects; API contracts, persistence implementation, and Docker deployment remain future work.
 
 ## Collaboration
 
@@ -54,7 +54,7 @@ Bazar.com is organized as a monorepo containing a separate GUI application and t
 
 ```text
 DOS-Project/
-├── DOS-GUI/                   # Next.js web interface (planned)
+├── DOS-GUI/                   # Next.js GUI foundation
 ├── DOS-backend/
 │   ├── frontend-service/      # Handles incoming requests and routes them
 │   ├── catalog-service/       # Manages book data and inventory
@@ -69,4 +69,9 @@ Each backend service is an independent Java Maven project with its own `pom.xml`
 
 The Next.js GUI is an optional presentation layer above the required frontend service. It does not replace any of the three microservices.
 
-**Current status:** The three backend Maven projects have been initialized. REST endpoints, persistence, Docker deployment, and the GUI are not implemented yet.
+**Current status:** The three backend Maven projects have been initialized. The GUI foundation runs locally; backend REST endpoints, persistence, Docker deployment, and bookstore features are not implemented yet.
+
+## Running the GUI
+
+See [DOS-GUI setup and validation instructions](DOS-GUI/README.md) for prerequisites, installation, development, production builds, and dependency audit notes.
+
