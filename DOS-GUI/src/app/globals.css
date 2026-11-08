@@ -1,26 +1,140 @@
-@import "tailwindcss";
+/* Layout shared by search, details, and receipt. System fonts keep the store
+   usable offline. Cards wrap and the lookup fields stack on narrow screens. */
+:root { --ink:#202d29; --paper:#faf8f2; --green:#214f40; --line:#d7d7ca }
+* { box-sizing:border-box }
+body { margin:0; background:var(--paper); color:var(--ink); font:16px/1.5 system-ui,sans-serif }
+header,main { max-width:1100px; margin:auto; padding-inline:clamp(20px,5vw,64px) }
+header { display:flex; align-items:center; justify-content:space-between; padding-block:20px; border-bottom:1px solid var(--line) }
+.brand,h1,h2,.card-copy strong,.cover b { font-family:Georgia,serif }
+.brand { font-size:2rem; font-weight:bold; letter-spacing:-.07em; text-decoration:none }
+.brand span { color:#59735b }
+.mast,small,.eyebrow { font-size:.76rem; letter-spacing:.12em; text-transform:uppercase }
+a { color:inherit }
+main { padding-block:clamp(32px,6vw,72px) }
+h1,h2,p { margin:0 0 14px }
+h1 { max-width:850px; font-size:clamp(2.6rem,6vw,4.7rem); line-height:1.07; font-weight:normal; letter-spacing:-.05em }
+h2 { font-size:1.8rem; font-weight:normal; text-transform:capitalize }
+.eyebrow,small { color:#506655 }
+.intro { color:#515c55 }
+.topics,.lookup { display:flex; flex-wrap:wrap; gap:10px; align-items:center }
+.topics { margin:30px 0 36px }
+.topics a,button { padding:10px 17px; border:1px solid var(--green); border-radius:5px; text-decoration:none }
+.topics a { text-transform:capitalize }
+.topics a[aria-current],button { background:var(--green); color:white }
+button,input { font:inherit }
+button { cursor:pointer }
+button:disabled { opacity:.58; cursor:default }
+:focus-visible { outline:3px solid #bf702b; outline-offset:3px }
+.section-title { border-top:1px solid var(--line); padding-top:20px; display:flex; justify-content:space-between; align-items:baseline }
+.grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr)); gap:16px }
+.card { display:flex; align-items:stretch; padding:19px; gap:20px; border:1px solid var(--line); border-radius:6px; background:#fffef9; text-decoration:none }
+.card:hover { border-color:var(--green) }
+.cover { width:80px; min-height:118px; flex:none; background:#365545; color:#f9f1db; display:flex; flex-direction:column; justify-content:space-between; border-left:5px double #ffffff70; padding:10px }
+.cover b { font-size:2rem }.cover i { font:12px Georgia,serif }
+.tone1 { background:#79513f }.tone2 { background:#395768 }.tone3 { background:#635377 }
+.card-copy { display:flex; flex-direction:column; gap:8px }
+.card-copy strong { font-size:1.35rem; line-height:1.18 }
+.card-copy span { color:var(--green); margin-top:auto; font-size:.88rem }
+.lookup { padding-top:24px; margin-top:32px; border-top:1px solid var(--line) }
+.lookup label { font-weight:600; margin-right:10px }
+input { width:110px; padding:10px; border:1px solid #989f92; border-radius:4px; background:white }
+.back { display:inline-block; margin-bottom:32px; color:var(--green) }
+.detail,.receipt { padding:clamp(20px,4vw,48px); background:#fffef9; border:1px solid var(--line); border-top:4px solid var(--green) }
+dl { display:flex; flex-wrap:wrap; gap:42px; margin:28px 0 }
+dt { color:#536359 } dd { margin:0; font:2rem Georgia,serif }
+[role="alert"] { padding:15px; border-left:4px solid #a74d36; background:#fff3ea }
+@media(max-width:520px){ .lookup label { width:100% } .card { gap:14px } }
 
+/* The patterned panel and gilt spines echo the printed books on the shelf. */
+.shelf-hero { position:relative; isolation:isolate; overflow:hidden; padding:clamp(24px,5vw,58px); border-radius:18px; background:#163f36; color:#fff9eb }
+.shelf-hero::after { content:""; position:absolute; z-index:-1; inset:0 0 0 55%; opacity:.24; background:repeating-radial-gradient(ellipse at 100% 110%,transparent 0 14px,#d8b979 15px 16px,transparent 17px 31px); mask-image:linear-gradient(90deg,transparent,#000) }
+.shelf-hero .eyebrow { color:#e4c990 }.shelf-hero .intro { max-width:51ch; color:#e0e9df; margin:0 }
+.filter { display:flex; align-items:center; flex-wrap:wrap; gap:12px; margin-bottom:20px; font-weight:600 }
+.filter input { width:min(100%,320px); border-radius:8px }
+.topics a { border-radius:100px }.card,.detail,.receipt { border-radius:14px }
+.cover { background-image:linear-gradient(125deg,transparent 42%,#fff2 43%,transparent 45%); box-shadow:3px 3px 0 #ddd5bf; border-radius:2px 5px 5px 2px }
+.receipt::before { content:"✓"; display:grid; place-items:center; width:48px; height:48px; margin-bottom:18px; border-radius:50%; color:white; background:var(--green) }
+@media (prefers-reduced-motion:no-preference) {
+  .card,.cover,.topics a,button { transition:transform .2s ease,box-shadow .2s ease,background-color .2s ease }
+  .card:is(:hover,:focus-visible) { transform:translateY(-3px); box-shadow:0 10px 22px #25463719 }
+  .card:is(:hover,:focus-visible) .cover { transform:rotate(-4deg) }
+  button:active:not(:disabled) { transform:scale(.97) }
+  @keyframes arrive { from { opacity:.25; translate:0 8px } to { opacity:1; translate:0 0 } }
+}
+
+/* Paired inks keep the same editorial hierarchy in daylight and at night. */
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  color-scheme: light dark;
+  --paper:light-dark(#f7f3eb,#171621);
+  --ink:light-dark(#292537,#f5eddf);
+  --surface:light-dark(#fffcf6,#242232);
+  --muted:light-dark(#615a6a,#c5bbce);
+  --line:light-dark(#cec6be,#514a60);
+  --green:light-dark(#514278,#c9baf6);
+  --button-ink:light-dark(#fff,#231d34);
+}
+html[data-theme="light"] { color-scheme:light }
+html[data-theme="dark"] { color-scheme:dark }
+header { gap:16px }
+.brand span,.eyebrow,small,dt,.intro { color:var(--muted) }
+.mast { margin-right:auto; border-left:1px solid var(--line); padding-left:16px }
+.theme-toggle { display:inline-flex; align-items:center; gap:8px; border-radius:30px; background:var(--surface); color:var(--ink); border-color:var(--line) }
+.theme-toggle span { font:1.4rem Georgia,serif }
+.shelf-hero { background:#302744; border-radius:4px; padding-right:38% }
+.shelf-hero::after { inset:0 0 0 62%; background:url("/shelf-print.svg") center/contain no-repeat; opacity:1; mask-image:none }
+.shelf-hero .eyebrow { color:#e6bd9c }
+.shelf-hero .intro { color:#e7dfeb }
+.card,.detail,.receipt,input { background:var(--surface); color:var(--ink); border-color:var(--line) }
+.card,.detail,.receipt { border-radius:5px }
+.detail,.receipt { border-top:6px solid var(--green) }
+.detail dl { padding-block:20px; border-block:1px solid var(--line) }
+.topics a[aria-current],button:not(.theme-toggle),.receipt::before { background:var(--green); color:var(--button-ink) }
+.cover { width:88px; min-height:134px; background-color:#416354; background-image:repeating-linear-gradient(30deg,transparent 0 17px,#ffffff20 18px 19px); box-shadow:3px 3px 0 var(--line) }
+.cover.tone1 { background-color:#854a39; background-image:repeating-radial-gradient(circle at 105% 80%,transparent 0 9px,#ffffff35 10px 11px) }
+.cover.tone2 { background-color:#4c467f; background-image:repeating-linear-gradient(-50deg,transparent 0 12px,#ffffff35 13px 15px) }
+.cover.tone3 { background-color:#78445c; background-image:repeating-radial-gradient(ellipse at 10% 110%,transparent 0 13px,#ffffff45 14px 15px) }
+[role="alert"] { background:light-dark(#fff0df,#412e31) }
+@media(max-width:650px) {
+  .mast { display:none }
+  .shelf-hero { padding-right:24px; padding-bottom:115px }
+  .shelf-hero::after { inset:auto 10px 0 auto; width:165px; height:115px }
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+/* Each scene animates when its content arrives. HTTP requests and navigation
+   run independently, so motion never delays opening a book or buying a copy. */
+@media (prefers-reduced-motion:no-preference) {
+  body,header,input,.detail,.receipt {
+    transition:background-color 260ms ease,color 260ms ease,border-color 260ms ease;
   }
-}
+  .card,.topics a,button {
+    transition:transform 200ms ease,box-shadow 200ms ease,background-color 260ms ease,color 260ms ease,border-color 260ms ease;
+  }
+  .theme-toggle span { transition:rotate 360ms ease }
+  html[data-theme="dark"] .theme-toggle span { rotate:180deg }
+  @media (prefers-color-scheme:dark) {
+    html:not([data-theme]) .theme-toggle span { rotate:180deg }
+  }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  .shelf-hero::after { animation:unstack 520ms ease-out }
+  .section-title,.back { animation:arrive 260ms ease-out }
+  .card-copy { animation:shelf-entry 340ms ease-out backwards }
+  .card:nth-child(even) .card-copy { animation-delay:70ms }
+  .detail { animation:open-page 360ms ease-out; transform-origin:left center }
+  .receipt { animation:arrive 320ms ease-out }
+  .receipt::before { animation:stamp 420ms ease-out backwards }
+  .detail button[aria-busy="true"]::before {
+    content:""; display:inline-block; width:.8em; height:.8em; margin-right:.5em;
+    border:2px solid currentColor; border-right-color:transparent; border-radius:50%;
+    animation:turn 750ms linear infinite;
+  }
+
+  @keyframes shelf-entry { from { opacity:.15; translate:0 12px } }
+  @keyframes open-page { from { opacity:.35; transform:perspective(1000px) rotateY(-5deg) translateX(8px) } }
+  @keyframes unstack { from { opacity:.4; transform:translateY(10px) rotate(-3deg) } }
+  @keyframes stamp {
+    from { opacity:0; transform:scale(.65) rotate(-16deg) }
+    70% { transform:scale(1.08) rotate(3deg) }
+    to { opacity:1; transform:scale(1) }
+  }
+  @keyframes turn { to { transform:rotate(1turn) } }
 }

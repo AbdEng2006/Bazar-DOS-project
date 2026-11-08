@@ -1,29 +1,19 @@
+import { cookies } from "next/headers";
+import { ThemeToggle } from "@/components/theme-toggle";
 import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import Link from "next/link";
 import "./globals.css";
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
-  subsets: ["latin"],
-});
-
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
-  subsets: ["latin"],
-});
-
 export const metadata: Metadata = {
-  title: "Bazar.com",
-  description: "Bazar.com — DOS Lab 1 project GUI.",
+  title: "Bazar.com | Book catalog",
+  description: "Browse and shop the Bazar.com bookstore.",
 };
 
-export default function RootLayout({ children }: LayoutProps<"/">) {
-  return (
-    <html
-      lang="en"
-      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
-    >
-      <body className="min-h-full flex flex-col">{children}</body>
-    </html>
-  );
+// The root layout wraps every page, so navigation keeps the same masthead.
+export default async function RootLayout({ children }: LayoutProps<"/">) {
+  const saved = (await cookies()).get("bazar-theme")?.value;
+  return <html lang="en" data-theme={saved === "dark" || saved === "light" ? saved : undefined}><body>
+    <header><Link className="brand" href="/">Bazar<span>.com</span></Link><span className="mast">The bookstore</span><ThemeToggle /></header>
+    {children}
+  </body></html>;
 }
