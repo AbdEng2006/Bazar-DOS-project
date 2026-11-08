@@ -38,7 +38,7 @@ A GUI is **optional** according to the lab specification.
 
 ## Project Status
 
-**Project Foundation.** The optional Next.js GUI has a working placeholder page. The backend uses three independent Java Maven projects; API contracts, persistence implementation, and Docker deployment remain future work.
+The Next.js GUI supports search, book details, and purchases using a Next.js mock API backed by static book fixtures. The backend uses three independent Java Maven projects; API contracts, persistence implementation, and Docker deployment remain future work.
 
 ## Collaboration
 
@@ -69,9 +69,8 @@ Each backend service is an independent Java Maven project with its own `pom.xml`
 
 The Next.js GUI is an optional presentation layer above the required frontend service. It does not replace any of the three microservices.
 
-**Current status:** The three backend Maven projects have been initialized. The GUI foundation runs locally; backend REST endpoints, persistence, Docker deployment, and bookstore features are not implemented yet.
+**Current status:** The three backend Maven projects have been initialized. The GUI runs locally and can forward its requests to the Java frontend service once the backend REST endpoints and Docker deployment are ready.
 
 ## Running the GUI
 
-See [DOS-GUI setup and validation instructions](DOS-GUI/README.md) for prerequisites, installation, development, production builds, and dependency audit notes.
-
+See [DOS-GUI setup and validation instructions](DOS-GUI/README.md) for prerequisites, installation, development, production builds, and the student walkthrough.
