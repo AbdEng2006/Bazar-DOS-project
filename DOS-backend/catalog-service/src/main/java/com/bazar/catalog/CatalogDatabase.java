@@ -5,15 +5,38 @@ import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.sql.Statement;
 
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * Opens SQLite connections and provides catalog initialization and book queries.
+ * The database file is resolved relative to the application's working directory.
+ */
 public class CatalogDatabase {
 
     private static final String DATABASE_URL =
             "jdbc:sqlite:catalog.db";
 
+    /**
+     * Opens a new connection, creating the database file if it does not exist.
+     * The caller is responsible for closing the returned connection.
+     *
+     * @return a new connection to the catalog database
+     * @throws SQLException if the database cannot be opened
+     */
     public static Connection getConnection() throws SQLException {
         return DriverManager.getConnection(DATABASE_URL);
     }
 
+    /**
+     * Creates the books table if needed and inserts missing initial books.
+     * Existing book IDs are skipped, preserving their current prices and stock.
+     * This method does not migrate an existing table to a different schema.
+     *
+     * @throws SQLException if table creation or initial data insertion fails
+     */
     public static void initialize() throws SQLException {
         String sql = """
             CREATE TABLE IF NOT EXISTS books (
@@ -25,9 +48,67 @@ public class CatalogDatabase {
             );
             """;
 
+        String seedSql = """
+        INSERT INTO books (id, title, topic, price, quantity)
+        VALUES
+            (1, 'How to get a good grade in DOS in 40 minutes a day',
+                'distributed systems', 35, 4),
+            (2, 'RPCs for Noobs',
+                'distributed systems', 50, 5),
+            (3, 'Xen and the Art of Surviving Undergraduate School',
+                'undergraduate school', 40, 3),
+            (4, 'Cooking for the Impatient Undergrad',
+                'undergraduate school', 25, 2)
+        ON CONFLICT(id) DO NOTHING;
+        """;
+
+
+
         try (Connection connection = getConnection();
              Statement statement = connection.createStatement()) {
             statement.executeUpdate(sql);
+            statement.executeUpdate(seedSql);
         }
     }
+
+    /**
+     * Finds books whose topic exactly matches the supplied value, ordered by ID.
+     * The topic is used as supplied, without trimming or case normalization.
+     * All JDBC resources opened by this method are closed before it returns.
+     *
+     * @param topic the topic to match
+     * @return matching book IDs and titles, or an empty list if none match
+     * @throws SQLException if the database query fails
+     */
+    public static List<SearchHit> search(String topic) throws SQLException {
+        String sql = """
+            SELECT id, title
+            FROM books
+            WHERE topic = ?
+            ORDER BY id;
+            """;
+
+        List<SearchHit> results = new ArrayList<>();
+
+        try (Connection connection = getConnection();
+             PreparedStatement statement = connection.prepareStatement(sql)) {
+
+            statement.setString(1, topic);
+
+            try (ResultSet rows = statement.executeQuery()) {
+                while (rows.next()) {
+                    SearchHit book = new SearchHit(
+                            rows.getInt("id"),
+                            rows.getString("title")
+                    );
+
+                    results.add(book);
+                }
+            }
+        }
+
+        return results;
+    }
+
+
 }
