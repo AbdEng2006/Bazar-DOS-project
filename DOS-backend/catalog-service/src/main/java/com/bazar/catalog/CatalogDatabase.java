@@ -9,6 +9,7 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 
 /**
  * Opens SQLite connections and provides catalog initialization and book queries.
@@ -108,6 +109,41 @@ public class CatalogDatabase {
         }
 
         return results;
+    }
+
+    /**
+     * Finds the details of a book by its ID.
+     *
+     * @param id the book ID to look up
+     * @return the book details, or an empty Optional if the book does not exist
+     * @throws SQLException if the database query fails
+     */
+    public static Optional<BookInfo> info(int id) throws SQLException {
+        String sql = """
+                SELECT title, price, quantity
+                FROM books
+                WHERE id = ?;
+                """;
+
+        try (Connection connection = getConnection();
+             PreparedStatement statement = connection.prepareStatement(sql)) {
+
+            statement.setInt(1, id);
+
+            try (ResultSet rows = statement.executeQuery()) {
+                if (rows.next()) {
+                    BookInfo book = new BookInfo(
+                            rows.getString("title"),
+                            rows.getDouble("price"),
+                            rows.getInt("quantity")
+                    );
+
+                    return Optional.of(book);
+                }
+
+                return Optional.empty();
+            }
+        }
     }
 
 
