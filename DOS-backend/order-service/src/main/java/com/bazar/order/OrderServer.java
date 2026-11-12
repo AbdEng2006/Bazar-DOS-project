@@ -13,6 +13,17 @@ public class OrderServer {
             return "{\"status\":\"UP\",\"service\":\"order\"}";
         });
 
+
+        post("/purchase/:id", (req, res) -> {
+            String bookId = req.params(":id");
+
+            res.type("application/json");
+            res.status(501);
+
+            return "{\"code\":\"NOT_IMPLEMENTED\",\"message\":\"Purchase processing is not implemented yet.\"}";
+        });
+
+
         awaitInitialization();
         System.out.println("OrderServer started successfully!");
     }
