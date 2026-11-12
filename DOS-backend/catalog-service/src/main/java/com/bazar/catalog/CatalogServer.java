@@ -112,6 +112,71 @@ public class CatalogServer {
                 ));
             }
         });
+
+
+
+
+        post("/books/:id/decrement", (req, res) -> {
+            res.type("application/json");
+
+            int id;
+
+            try {
+                id = Integer.parseInt(req.params(":id"));
+
+                if (id <= 0) {
+                    throw new NumberFormatException();
+                }
+            } catch (NumberFormatException e) {
+                res.status(400);
+                return GSON.toJson(Map.of(
+                        "code", "INVALID_BOOK_ID",
+                        "message", "Book ID must be a positive integer."
+                ));
+            }
+
+            try {
+                DecrementResult result = CatalogDatabase.decrement(id);
+
+                switch (result.status()) {
+                    case SUCCESS -> {
+                        res.status(200);
+                        return GSON.toJson(result.book().orElseThrow());
+                    }
+
+                    case BOOK_NOT_FOUND -> {
+                        res.status(404);
+                        return GSON.toJson(Map.of(
+                                "code", "BOOK_NOT_FOUND",
+                                "message", "Book not found."
+                        ));
+                    }
+
+                    case OUT_OF_STOCK -> {
+                        res.status(409);
+                        return GSON.toJson(Map.of(
+                                "code", "OUT_OF_STOCK",
+                                "message", "Book is out of stock."
+                        ));
+                    }
+
+                    default -> throw new IllegalStateException(
+                            "Unexpected decrement status."
+                    );
+                }
+
+            } catch (SQLException e) {
+                System.err.println(
+                        "Catalog decrement failed: " + e.getMessage()
+                );
+
+                res.status(500);
+                return GSON.toJson(Map.of(
+                        "code", "INTERNAL_ERROR",
+                        "message", "Could not update book stock."
+                ));
+            }
+        });
         awaitInitialization();
         System.out.println("CatalogServer started successfully!");
     }
