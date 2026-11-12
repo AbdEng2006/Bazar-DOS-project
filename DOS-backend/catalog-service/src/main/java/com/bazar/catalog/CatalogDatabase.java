@@ -12,7 +12,7 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * Opens SQLite connections and provides catalog initialization and book queries.
+ * Opens SQLite connections and provides catalog initialization, queries, and stock updates.
  * The database file is resolved relative to the application's working directory.
  */
 public class CatalogDatabase {
@@ -147,4 +147,90 @@ public class CatalogDatabase {
     }
 
 
+    /**
+     * Attempts to reduce a book's stock by one.
+     * The conditional update and result lookup use the same transaction.
+     * A result is returned only after commit succeeds; failures trigger rollback.
+     *
+     * @param id the book ID
+     * @return the outcome and updated book details on success
+     * @throws SQLException if the operation cannot be completed
+     */
+    public static DecrementResult decrement(int id) throws SQLException {
+        String updateSql = """
+                UPDATE books
+                SET quantity = quantity - 1
+                WHERE id = ? AND quantity > 0;
+                """;
+
+        String selectSql = """
+                SELECT title, price, quantity
+                FROM books
+                WHERE id = ?;
+                """;
+
+        try (Connection connection = getConnection()) {
+            connection.setAutoCommit(false);
+
+            try {
+                int updatedRows;
+
+                try (PreparedStatement statement =
+                             connection.prepareStatement(updateSql)) {
+                    statement.setInt(1, id);
+                    updatedRows = statement.executeUpdate();
+                }
+
+                DecrementResult result;
+
+                try (PreparedStatement statement =
+                             connection.prepareStatement(selectSql)) {
+                    statement.setInt(1, id);
+
+                    try (ResultSet rows = statement.executeQuery()) {
+                        if (!rows.next()) {
+                            if (updatedRows == 1) {
+                                throw new SQLException(
+                                        "Updated book could not be read."
+                                );
+                            }
+
+                            result = new DecrementResult(
+                                    DecrementStatus.BOOK_NOT_FOUND,
+                                    Optional.empty()
+                            );
+                        } else if (updatedRows == 0) {
+                            result = new DecrementResult(
+                                    DecrementStatus.OUT_OF_STOCK,
+                                    Optional.empty()
+                            );
+                        } else {
+                            BookInfo book = new BookInfo(
+                                    rows.getString("title"),
+                                    rows.getDouble("price"),
+                                    rows.getInt("quantity")
+                            );
+
+                            result = new DecrementResult(
+                                    DecrementStatus.SUCCESS,
+                                    Optional.of(book)
+                            );
+                        }
+                    }
+                }
+
+                connection.commit();
+                return result;
+
+            } catch (SQLException | RuntimeException e) {
+                try {
+                    connection.rollback();
+                } catch (SQLException rollbackError) {
+                    e.addSuppressed(rollbackError);
+                }
+
+                throw e;
+            }
+        }
+    }
 }
