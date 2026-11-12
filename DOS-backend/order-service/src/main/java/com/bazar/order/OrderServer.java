@@ -1,10 +1,22 @@
 package com.bazar.order;
 
 import static spark.Spark.*;
+import java.sql.SQLException;
 
 public class OrderServer {
 
     public static void main(String[] args) {
+
+
+        try {
+            OrderDatabase.initialize();
+            System.out.println("Order database initialized successfully!");
+        } catch (SQLException e) {
+            System.err.println(
+                    "Cannot initialize order database: " + e.getMessage()
+            );
+            return;
+        }
 
         port(8092);
 
