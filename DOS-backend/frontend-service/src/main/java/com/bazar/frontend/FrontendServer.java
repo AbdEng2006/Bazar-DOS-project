@@ -1,5 +1,6 @@
 package com.bazar.frontend;
-
+import java.io.IOException;
+import java.net.http.HttpResponse;
 import static spark.Spark.*;
 
 public class FrontendServer {
@@ -14,6 +15,87 @@ public class FrontendServer {
             get("/health", (req, res) -> {
                 res.type("application/json");
                 return "{\"status\":\"UP\",\"service\":\"frontend\"}";
+            });
+
+            get("/search/:topic", (req, res) -> {
+                res.type("application/json");
+
+                String topic = req.params(":topic");
+
+                try {
+                    HttpResponse<String> catalogResponse = CatalogClient.search(topic);
+
+                    res.status(catalogResponse.statusCode());
+                    return catalogResponse.body();
+                } catch (IOException e) {
+                    System.err.println("Catalog search request failed: " + e.getMessage());
+
+                    res.status(503);
+                    return """
+                {"code":"CATALOG_UNAVAILABLE","message":"Catalog Service is unavailable."}
+                """;
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+
+                    res.status(503);
+                    return """
+                {"code":"REQUEST_INTERRUPTED","message":"Search request was interrupted."}
+                """;
+                }
+            });
+
+            get("/info/:id", (req, res) -> {
+                res.type("application/json");
+
+                String id = req.params(":id");
+
+                try {
+                    HttpResponse<String> catalogResponse = CatalogClient.info(id);
+
+                    res.status(catalogResponse.statusCode());
+                    return catalogResponse.body();
+                } catch (IOException e) {
+                    System.err.println("Catalog info request failed: " + e.getMessage());
+
+                    res.status(503);
+                    return """
+                {"code":"CATALOG_UNAVAILABLE","message":"Catalog Service is unavailable."}
+                """;
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+
+                    res.status(503);
+                    return """
+                {"code":"REQUEST_INTERRUPTED","message":"Book info request was interrupted."}
+                """;
+                }
+            });
+
+            post("/purchase/:id", (req, res) -> {
+                res.type("application/json");
+
+                String id = req.params(":id");
+
+                try {
+                    HttpResponse<String> orderResponse = OrderClient.purchase(id);
+
+                    res.status(orderResponse.statusCode());
+                    return orderResponse.body();
+                } catch (IOException e) {
+                    System.err.println("Order purchase request failed: " + e.getMessage());
+
+                    res.status(503);
+                    return """
+                {"code":"ORDER_UNAVAILABLE","message":"Could not confirm the purchase outcome."}
+                """;
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+
+                    res.status(503);
+                    return """
+                {"code":"REQUEST_INTERRUPTED","message":"Could not confirm the purchase outcome."}
+                """;
+                }
             });
 
             awaitInitialization();
