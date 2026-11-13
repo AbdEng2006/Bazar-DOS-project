@@ -42,4 +42,28 @@ public class CatalogClient {
 
         return HTTP_CLIENT.send(request, HttpResponse.BodyHandlers.ofString());
     }
+
+
+    /**
+     * Requests book details and returns the Catalog Service response.
+     *
+     * @param id the book ID as received from the request path
+     * @return the response from the Catalog Service
+     * @throws IOException if HTTP communication fails
+     * @throws InterruptedException if the request is interrupted
+     */
+    public static HttpResponse<String> info(String id)
+            throws IOException, InterruptedException {
+
+        String encodedId = URLEncoder.encode(id, StandardCharsets.UTF_8)
+                .replace("+", "%20");
+
+        HttpRequest request = HttpRequest.newBuilder()
+                .uri(URI.create(CATALOG_BASE_URL + "/info/" + encodedId))
+                .timeout(Duration.ofSeconds(10))
+                .GET()
+                .build();
+
+        return HTTP_CLIENT.send(request, HttpResponse.BodyHandlers.ofString());
+    }
 }

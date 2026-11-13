@@ -44,6 +44,33 @@ public class FrontendServer {
                 }
             });
 
+            get("/info/:id", (req, res) -> {
+                res.type("application/json");
+
+                String id = req.params(":id");
+
+                try {
+                    HttpResponse<String> catalogResponse = CatalogClient.info(id);
+
+                    res.status(catalogResponse.statusCode());
+                    return catalogResponse.body();
+                } catch (IOException e) {
+                    System.err.println("Catalog info request failed: " + e.getMessage());
+
+                    res.status(503);
+                    return """
+                {"code":"CATALOG_UNAVAILABLE","message":"Catalog Service is unavailable."}
+                """;
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+
+                    res.status(503);
+                    return """
+                {"code":"REQUEST_INTERRUPTED","message":"Book info request was interrupted."}
+                """;
+                }
+            });
+
             awaitInitialization();
             System.out.println("FrontendServer started successfully!");
 
