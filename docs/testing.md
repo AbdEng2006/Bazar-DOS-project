@@ -42,3 +42,14 @@ Check `GET http://localhost:8091/info/2` again and restore the original quantity
 ## Observed result
 
 One request returned HTTP `200` and the other returned HTTP `409`. The final stock for book 2 was `0`. The check passed in one manual run.
+
+## Order Service concurrency check
+
+This manual integration check verifies that two purchase requests competing for the last copy produce one saved order.
+
+1. Start `CatalogServer` on port `8091` and `OrderServer` on port `8092`. Use the setup above to give book 2 one copy and confirm it through `GET /info/2` on Catalog.
+2. Run `OrderCountCheck` and record the total. Use the same working directory as `OrderServer` so both open the same `orders.db`.
+3. Run the PowerShell procedure above with `$url = 'http://localhost:8092/purchase/2'`. It starts both purchase requests before waiting for either response.
+4. Check the remaining stock through `GET /info/2` on Catalog, then run `OrderCountCheck` again with the same settings.
+
+In one manual run, one purchase returned HTTP `201` and the other returned HTTP `409`. The final stock was `0`, and the number of saved orders increased by exactly one.
