@@ -53,3 +53,12 @@ This manual integration check verifies that two purchase requests competing for 
 4. Check the remaining stock through `GET /info/2` on Catalog, then run `OrderCountCheck` again with the same settings.
 
 In one manual run, one purchase returned HTTP `201` and the other returned HTTP `409`. The final stock was `0`, and the number of saved orders increased by exactly one.
+
+## Storefront purchase check
+
+1. Start Frontend Service on port `8090`, Catalog Service on `8091`, and Order Service on `8092`. Set `BOOKSTORE_API_URL=http://localhost:8090` in `DOS-GUI/.env.local`, then start or restart Next.js.
+2. Set the stock for book 2 to one copy in the local Catalog database. Open the book in the storefront and confirm its stock matches `GET http://localhost:8090/info/2`.
+3. Record the total from `OrderCountCheck` using the same working directory as `OrderServer`. Click the purchase button once and check the receipt and the HTTP status of `POST /api/purchase/2` in the browser's Network tab.
+4. Reload the book details and run `OrderCountCheck` again with the same settings.
+
+In one manual run, the purchase returned HTTP `201`, and the storefront displayed an order ID. The final stock was `0`, and the number of saved orders increased by exactly one.
