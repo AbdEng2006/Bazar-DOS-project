@@ -17,8 +17,11 @@ import java.util.Optional;
  */
 public class CatalogDatabase {
 
+
     private static final String DATABASE_URL =
-            "jdbc:sqlite:catalog.db";
+            "jdbc:sqlite:" + System.getenv()
+                    .getOrDefault("CATALOG_DB_PATH", "catalog.db");
+
 
     /**
      * Opens a new connection, creating the database file if it does not exist.

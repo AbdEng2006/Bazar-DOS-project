@@ -14,8 +14,12 @@ import java.sql.ResultSet;
  */
 public class OrderDatabase {
 
+
     private static final String DATABASE_URL =
-            "jdbc:sqlite:orders.db";
+            "jdbc:sqlite:" + System.getenv().getOrDefault(
+                    "ORDER_DB_PATH",
+                    "orders.db"
+            );
 
     /**
      * Opens a new connection to the orders database,

@@ -1,0 +1,61 @@
+
+services:
+  catalog:
+    build:
+      context: ./DOS-backend/catalog-service
+    image: bazar-catalog
+    environment:
+      CATALOG_DB_PATH: /data/catalog.db
+    volumes:
+      - catalog-data:/data
+    ports:
+      - "8091:8091"
+    restart: unless-stopped
+
+  order:
+    build:
+      context: ./DOS-backend/order-service
+    image: bazar-order
+    environment:
+      CATALOG_URL: http://catalog:8091
+      ORDER_DB_PATH: /data/orders.db
+    volumes:
+      - order-data:/data
+    ports:
+      - "8092:8092"
+    depends_on:
+      - catalog
+    restart: unless-stopped
+
+  frontend-service:
+    build:
+      context: ./DOS-backend/frontend-service
+    image: bazar-frontend
+    environment:
+      CATALOG_URL: http://catalog:8091
+      ORDER_URL: http://order:8092
+    ports:
+      - "8090:8090"
+    depends_on:
+      - catalog
+      - order
+    restart: unless-stopped
+
+  gui:
+    build:
+      context: ./DOS-GUI
+      args:
+        BOOKSTORE_API_URL: http://frontend-service:8090
+    image: bazar-gui
+    ports:
+      - "3000:3000"
+    depends_on:
+      - frontend-service
+    restart: unless-stopped
+
+volumes:
+  catalog-data:
+    name: bazar-catalog-db-data
+
+  order-data:
+    name: bazar-order-data

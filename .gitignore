@@ -5,6 +5,10 @@
 # Maven build output
 target/
 
+
+# Maven Shade Plugin generated files
+dependency-reduced-pom.xml
+
 # Java
 *.class
 
@@ -15,3 +19,16 @@ target/
 # Node.js / Next.js
 node_modules/
 .next/
+
+# Local SQLite databases
+*.db
+*.db-journal
+*.db-shm
+*.db-wal
+
+# Local database test environments
+/catalog-test-env/
+/order-test-env/
+
+# Temporary manual test class
+/DOS-backend/order-service/src/main/java/com/bazar/order/CatalogClientCheck.java

@@ -4,7 +4,7 @@ Java-based backend foundation for the Bazar.com Distributed Operating Systems (D
 
 The backend consists of three independent Maven services using Spark Java. Each service runs as a separate HTTP server with its own port and provides a basic health-check endpoint.
 
-The current implementation establishes the backend infrastructure only. Book searches, book details, purchases, database operations, and communication between services are not yet implemented.
+The backend implements book search, book information retrieval, and purchase processing through HTTP REST APIs. The services communicate with each other using configurable service URLs, while SQLite databases provide persistent storage for catalog information and purchase records. Docker Compose runs each backend service in a separate container.
 
 ## Prerequisites
 
@@ -15,6 +15,8 @@ The current implementation establishes the backend infrastructure only. Book sea
 The manually recorded development environment used JDK 24.0.2, IntelliJ IDEA's bundled Maven 3.9.16, and IntelliJ IDEA Ultimate for development and manual testing. This environment was not rechecked during this review.
 
 Stack: Java 24, Maven, Spark Java 2.9.4, SLF4J Simple 1.7.36, and embedded Jetty. Jetty is a transitive dependency of Spark Java; the locally cached Spark 2.9.4 POM specifies Jetty `9.4.48.v20220622`.
+
+Catalog and Order also use SQLite JDBC `3.54.1.0` and Gson `2.13.2`.
 
 ## Project structure
 
@@ -37,33 +39,146 @@ DOS-backend/
 
 Each service is configured as an independent Maven project with its own dependencies and entry point. There is no parent POM in `DOS-backend/` or Maven wrapper in the backend projects.
 
+
 ## Services and ports
 
-| Service | Port | Endpoint |
-| --- | --- | --- |
-| Frontend Server | 8090 | `/health` |
-| Catalog Server | 8091 | `/health` |
-| Order Server | 8092 | `/health` |
+The backend consists of three independent Java services communicating through HTTP REST APIs.
 
-The Java Frontend Server is separate from the optional Next.js GUI located in [DOS-GUI](../DOS-GUI/). The service ports are hardcoded in their Java main classes.
+| Service | Port | Responsibility |
+| --- | --- | --- |
+| Frontend Service | 8090 | Receives API requests and forwards them to Catalog or Order |
+| Catalog Service | 8091 | Retrieves book information, searches by topic, and updates inventory |
+| Order Service | 8092 | Processes purchases and stores order records |
+
+### API Endpoints
+
+| Service | Method | Endpoint | Description |
+| --- | --- | --- | --- |
+| Frontend | GET | `/health` | Service health check |
+| Frontend | GET | `/search/:topic` | Search books by topic |
+| Frontend | GET | `/info/:id` | Retrieve book details |
+| Frontend | POST | `/purchase/:id` | Purchase one book |
+| Catalog | GET | `/health` | Service health check |
+| Catalog | GET | `/search/:topic` | Search books by topic |
+| Catalog | GET | `/info/:id` | Retrieve book details |
+| Catalog | POST | `/books/:id/decrement` | Decrease available stock |
+| Order | GET | `/health` | Service health check |
+| Order | POST | `/purchase/:id` | Process and record a purchase |
+
+The Java Frontend Service is separate from the optional Next.js GUI located in [DOS-GUI](../DOS-GUI/).
+
+The service ports are defined in their Java server classes.
+
+## Configuration
+
+### Service Communication
+
+The Frontend Service forwards search and book information requests to the Catalog Service. Purchase requests are forwarded to the Order Service, which communicates with the Catalog Service to update inventory.
+
+Service addresses can be configured through environment variables:
+
+| Variable | Used by | Docker Compose value |
+| --- | --- | --- |
+| `CATALOG_URL` | Frontend, Order | `http://catalog:8091` |
+| `ORDER_URL` | Frontend | `http://order:8092` |
+
+When these variables are not set, the Java clients use `http://localhost:8091` for Catalog and `http://localhost:8092` for Order.
+
+
+### Database Configuration
+
+The Catalog and Order services use SQLite databases. Database file locations can be configured using environment variables.
+
+| Variable | Service | Default value | Docker Compose value |
+| --- | --- | --- | --- |
+| `CATALOG_DB_PATH` | Catalog | `catalog.db` | `/data/catalog.db` |
+| `ORDER_DB_PATH` | Order | `orders.db` | `/data/orders.db` |
+
+When running locally without these environment variables, the database files are created relative to each service's working directory.
+
+In Docker Compose, both services store their database files under `/data`. Catalog mounts `bazar-catalog-db-data` and Order mounts `bazar-order-data`.
+
+This allows inventory updates and purchase records to remain available after container restarts or recreation.
 
 ## Install and run
 
-Open the repository in IntelliJ IDEA.
+The backend services can run locally using IntelliJ IDEA or inside Docker containers using Docker Compose.
 
-1. Configure the project and Maven runner to use JDK 24.
-2. Import each service's `pom.xml` as a Maven project.
-3. Reload Maven dependencies.
-4. Run each service's main Java class:
-    - `com.bazar.frontend.FrontendServer`
-    - `com.bazar.catalog.CatalogServer`
-    - `com.bazar.order.OrderServer`
+### Option 1: Run locally using IntelliJ IDEA
+
+1. Open the repository in IntelliJ IDEA.
+2. Configure the project and Maven runner to use JDK 24.
+3. Import each service's `pom.xml` as a Maven project.
+4. Reload Maven dependencies.
+5. Run each service's main Java class:
+   - `com.bazar.catalog.CatalogServer`
+   - `com.bazar.order.OrderServer`
+   - `com.bazar.frontend.FrontendServer`
 
 Maven may need network access to download dependencies and build plugins. Each main class must run with its own service's Maven dependency classpath.
 
-The three services can run simultaneously because each uses a different port. Ensure ports 8090, 8091, and 8092 are available before starting them. The current services do not call each other, so no startup order is required.
+The three services use separate ports (8090, 8091, and 8092), allowing them to run simultaneously.
+
+For local development, start the Catalog and Order services before sending requests through the Frontend Service. The Frontend Service can start independently, but requests to unavailable backend services will not complete successfully.
 
 To stop a service, use the Stop button in IntelliJ IDEA.
+
+### Option 2: Run using Docker Compose
+
+Docker Compose starts the three Java backend services and the Next.js GUI in separate containers.
+
+**Prerequisites:**
+- Docker Desktop with Docker Compose.
+- JDK 24 and Maven for building the Java JAR files.
+
+From the repository root, package each backend service:
+
+```powershell
+cd DOS-backend/catalog-service
+mvn package
+
+cd ../order-service
+mvn package
+
+cd ../frontend-service
+mvn package
+
+cd ../..
+```
+
+If Maven is not available from the terminal, use the Maven `package` lifecycle goal in IntelliJ IDEA for each service.
+
+The Maven Shade Plugin produces executable JAR files that are copied into the Docker images.
+
+Start the application from the repository root:
+
+```powershell
+docker compose up --build -d
+```
+
+Check the running containers:
+
+```powershell
+docker compose ps
+```
+
+View backend logs:
+
+```powershell
+docker compose logs frontend-service catalog order
+```
+
+Stop the application:
+
+```powershell
+docker compose down
+```
+
+The Catalog and Order SQLite databases are stored in named Docker volumes and remain available after containers are stopped or recreated.
+
+Avoid `docker compose down -v` when you want to preserve the database contents.
+
+For the complete Docker setup and application ports, see the [root README](../README.md).
 
 ## Health-check endpoints
 
@@ -122,17 +237,47 @@ Application startup messages currently use `System.out.println`, rather than an 
 
 Manual validation during backend foundation setup recorded successful SLF4J logging on all three backend services (Frontend, Catalog, and Order), including Spark and Jetty initialization messages and no missing `StaticLoggerBinder` warnings. These checks were not re-executed during this review.
 
+
 ## Validation
 
-The following manual results were recorded during backend foundation setup and were not re-executed during this review:
+The project has been manually tested during backend development and Docker integration.
+
+### Backend Foundation Testing
+
+The following results were recorded during the initial backend setup:
 
 - All three Maven services compiled and started successfully in IntelliJ IDEA.
 - All three `/health` endpoints returned the expected JSON responses.
 - All three services ran simultaneously on separate ports.
-- The Frontend Server started successfully on port 8090 after resolving a local port 8080 conflict.
-- SLF4J logging was successfully verified on all three backend services.
+- The Frontend Service started successfully on port 8090 after resolving a local port 8080 conflict.
+- SLF4J logging was verified on all three backend services without missing `StaticLoggerBinder` warnings.
 
-These are recorded manual validation results, not automated test results. The backend projects contain no test sources or explicit test dependencies. No new builds, runtime checks, or tests were executed as part of this documentation update.
+### Docker and End-to-End Testing
+
+The following manual tests were completed during Docker integration:
+
+- Successfully built executable Java JAR files using Maven.
+- Built Docker images for the three Java services and the Next.js GUI.
+- Started all four application containers using Docker Compose.
+- Verified HTTP communication between the Frontend, Catalog, and Order services.
+- Verified book searches and book information retrieval through the GUI.
+- Successfully processed purchases through the GUI and backend services.
+- Confirmed that successful purchases decreased the available book quantity.
+- Confirmed that purchase records were stored in the Order SQLite database.
+- Stopped and restarted the Docker Compose application.
+- Verified that catalog inventory changes and order records persisted after restarting the containers.
+
+The [Docker concurrency run](../docs/testing.md#docker-concurrency-testing) recorded one successful decrement and one out-of-stock response, then one successful purchase and one out-of-stock response. It also verified that the resulting stock and order records persisted across a restart.
+
+### Testing Limitations
+
+These results come from manual testing, not an automated test suite.
+
+The backend projects do not currently include automated test sources or dedicated test dependencies.
+
+The health-check endpoints confirm that each HTTP server is responding, but they do not independently verify database connectivity or communication with other services.
+
+The previous dependency security findings are documented separately below. No new security scan was performed during Docker integration.
 
 ## Dependency security review
 
@@ -155,19 +300,33 @@ Security scan results may change as new advisories become available.
 - [order-service/pom.xml](order-service/pom.xml): Order Server Maven configuration and dependencies.
 - [OrderServer.java](order-service/src/main/java/com/bazar/order/OrderServer.java): Order Server entry point and health endpoint.
 
+
 ## Scope
 
-This stage covers backend foundation setup only.
+The backend currently implements the core functionality required for the Bazar.com DOS Lab project.
 
-The following features are not yet implemented:
+### Implemented Features
 
-- Book search and catalog information APIs.
-- Purchase and order-processing APIs.
-- SQLite database integration.
+- Three independent Java backend services using Spark Java.
+- HTTP REST APIs for book searches and book information retrieval.
+- Purchase processing through the Order Service.
+- Inventory updates through the Catalog Service.
+- SQLite database integration for catalog and order data.
 - HTTP communication between backend services.
-- Working end-to-end integration with the Next.js GUI.
-- Docker containerization and distributed deployment.
+- Configurable service URLs using environment variables.
+- Integration with the Next.js GUI.
+- Docker containerization of all three backend services.
+- Docker Compose deployment alongside the Next.js GUI.
+- Persistent SQLite storage using named Docker volumes.
+- Manual end-to-end testing of purchases, inventory updates, and database persistence.
 
-The GUI already supports forwarding bookstore requests through `BOOKSTORE_API_URL`, but the corresponding Java search, information, and purchase endpoints are not implemented. The actual Java Frontend Server uses port 8090; the GUI documentation and environment example use port 8080 as an example. See the [GUI README](../DOS-GUI/README.md) for its mock mode and forwarding setup.
+### Current Limitations
 
-These features are outside the current backend implementation.
+- Automated integration and end-to-end tests have not been added.
+- The health-check endpoints do not verify downstream services or database connectivity.
+- Dependency security warnings identified during the previous review have not been reassessed.
+- Recovery after stock is reduced but before the order is saved is an open design decision. The concurrency checks cover competing purchases for the last copy. See the [API contract](../docs/api-contract.md#decision-still-needed-during-implementation-design).
+
+The Next.js GUI can forward requests to the Java Frontend Service through `BOOKSTORE_API_URL`. The Java Frontend Service runs on port 8090.
+
+For GUI configuration, mock mode, and development instructions, see the [GUI README](../DOS-GUI/README.md).

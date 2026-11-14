@@ -36,9 +36,18 @@ The catalog must support query-by-topic, query-by-item, and updates to price or 
 
 A GUI is **optional** according to the lab specification.
 
+
 ## Project Status
 
-The Next.js GUI supports search, book details, and purchases using a Next.js mock API backed by static book fixtures. The backend uses three independent Java Maven projects; API contracts, persistence implementation, and Docker deployment remain future work.
+Bazar.com currently includes three Java backend services and a Next.js GUI.
+
+The backend supports book searches, book information retrieval, and purchase processing through HTTP REST APIs. The Catalog and Order services use SQLite databases for persistent storage.
+
+The Next.js GUI is integrated with the Java frontend service and supports searching for books, viewing book details, and purchasing available books.
+
+All four application components are containerized and can run together using Docker Compose. Named Docker volumes preserve Catalog and Order database files across container restarts and recreation.
+
+Manual end-to-end testing covered service communication, purchases, and inventory updates. Separate Docker checks verified last-copy concurrency and persistence across a restart. See [Concurrency and Purchase Testing](docs/testing.md).
 
 ## Collaboration
 
@@ -53,23 +62,119 @@ Course handout: *Lab 1 — Bazar.com: A Multi-tier Online Book Store*.
 Bazar.com is organized as a monorepo containing a separate GUI application and three independent backend services.
 
 ```text
-DOS-Project/
-├── DOS-GUI/                   # Next.js GUI foundation
+Bazar-DOS-project/
+├── DOS-GUI/                   # Next.js GUI
 ├── DOS-backend/
-│   ├── frontend-service/      # Handles incoming requests and routes them
+│   ├── frontend-service/      # Routes requests to backend services
 │   ├── catalog-service/       # Manages book data and inventory
 │   └── order-service/         # Processes purchases and records orders
-├── docs/                      # Design documentation and test outputs (planned)
+├── docs/                      # API contract and manual test results
+├── compose.yaml               # Docker Compose configuration
 ├── README.md
 ├── CONTRIBUTING.md
 └── .gitignore
 ```
 
-Each backend service is an independent Java Maven project with its own `pom.xml`. The services will communicate through HTTP REST APIs using JSON.
-
+The services communicate through HTTP REST APIs using JSON.
 The Next.js GUI is an optional presentation layer above the required frontend service. It does not replace any of the three microservices.
 
-**Current status:** The three backend Maven projects have been initialized. The GUI runs locally and can forward its requests to the Java frontend service once the backend REST endpoints and Docker deployment are ready.
+
+## Running with Docker Compose
+
+### Prerequisites
+
+- Docker Desktop with Docker Compose.
+- Java JDK 24 and Maven to package the backend services.
+- Node.js is not required on the host when running the GUI through Docker.
+
+### Build the Java Services
+
+Before building the Docker images, package each Java backend service using Maven:
+
+```powershell
+cd DOS-backend/catalog-service
+mvn package
+
+cd ../order-service
+mvn package
+
+cd ../frontend-service
+mvn package
+
+cd ../..
+```
+
+Alternatively, use the Maven `package` lifecycle goal for each service in IntelliJ IDEA.
+
+The Maven Shade Plugin generates executable JAR files in each service's `target/` directory. The backend Dockerfiles copy these JAR files into their images.
+
+### Start the Application
+
+From the repository root, run:
+
+```powershell
+docker compose up --build -d
+```
+
+Docker Compose builds and starts four containers:
+
+| Component | Port | Description |
+| --- | --- | --- |
+| Next.js GUI | 3000 | Customer interface |
+| Frontend Service | 8090 | Routes API requests |
+| Catalog Service | 8091 | Book catalog and inventory |
+| Order Service | 8092 | Purchase processing |
+
+Open [http://localhost:3000](http://localhost:3000) to access the application.
+
+### Check Container Status
+
+```powershell
+docker compose ps
+```
+
+### View Logs
+
+```powershell
+docker compose logs
+```
+
+To follow logs in real time:
+
+```powershell
+docker compose logs -f
+```
+
+### Persistent Storage
+
+The Catalog and Order services use SQLite databases stored in named Docker volumes:
+
+- `bazar-catalog-db-data` stores Catalog's `/data/catalog.db`.
+- `bazar-order-data` stores Order's `/data/orders.db`.
+
+Docker Compose creates these volumes automatically when needed. Existing volumes with the same names are reused.
+
+The database files remain available after containers are stopped or recreated.
+
+### Stop the Application
+
+```powershell
+docker compose down
+```
+
+This stops and removes the Compose containers and network without deleting the database volumes.
+
+Do not use `docker compose down -v` if you want to preserve stored data.
+
+### Rebuild After Changes
+
+After modifying Java source code, run Maven `package` again for the affected service before rebuilding its Docker image.
+
+```powershell
+docker compose up --build -d
+```
+
+For additional details, see the [backend README](DOS-backend/README.md) and [GUI README](DOS-GUI/README.md).
 
 ## Running the GUI
 
