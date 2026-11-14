@@ -14,7 +14,11 @@ import java.time.Duration;
  */
 public class OrderClient {
 
-    private static final String ORDER_BASE_URL = "http://localhost:8092";
+    private static final String ORDER_BASE_URL =
+            System.getenv().getOrDefault(
+                    "ORDER_URL",
+                    "http://localhost:8092"
+            );
 
     private static final HttpClient HTTP_CLIENT = HttpClient.newBuilder()
             .connectTimeout(Duration.ofSeconds(5))

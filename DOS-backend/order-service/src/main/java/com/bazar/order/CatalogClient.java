@@ -14,7 +14,11 @@ import java.time.Duration;
 public class CatalogClient {
 
     private static final String CATALOG_BASE_URL =
-            "http://localhost:8091";
+            System.getenv().getOrDefault(
+                    "CATALOG_URL",
+                    "http://localhost:8091"
+            );
+
 
     private static final HttpClient HTTP_CLIENT =
             HttpClient.newBuilder()
