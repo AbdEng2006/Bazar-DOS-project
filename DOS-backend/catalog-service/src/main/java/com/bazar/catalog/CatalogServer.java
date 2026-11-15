@@ -1,18 +1,28 @@
 package com.bazar.catalog;
+import java.math.BigDecimal;
 import java.sql.SQLException;
 import static spark.Spark.*;
 import com.google.gson.Gson;
+import com.google.gson.GsonBuilder;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonParseException;
+import com.google.gson.Strictness;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import spark.Request;
+import spark.Response;
 
 /**
  * Runs the catalog HTTP service on port 8091.
- * Provides health, topic search, and book details endpoints with JSON responses.
+ * Provides health, topic search, book details, and catalog updates over HTTP.
  */
 public class CatalogServer {
 
     private static final Gson GSON = new Gson();
+    private static final Gson REQUEST_JSON = new GsonBuilder()
+            .setStrictness(Strictness.STRICT)
+            .create();
 
     /**
      * Initializes the database before registering routes and starting HTTP service.
@@ -54,6 +64,7 @@ public class CatalogServer {
 
             try {
                 List<SearchHit> books = CatalogDatabase.search(topic);
+                System.out.println("Catalog search returned " + books.size() + " books");
 
                 res.status(200);
                 return GSON.toJson(books);
@@ -93,6 +104,7 @@ public class CatalogServer {
                 Optional<BookInfo> result = CatalogDatabase.info(id);
 
                 if (result.isPresent()) {
+                    System.out.println("Catalog returned details for book " + id);
                     res.status(200);
                     return GSON.toJson(result.get());
                 }
@@ -177,7 +189,102 @@ public class CatalogServer {
                 ));
             }
         });
+        post("/books/:id/increment", CatalogServer::increment);
+        put("/books/:id/price", CatalogServer::updatePrice);
+
         awaitInitialization();
         System.out.println("CatalogServer started successfully!");
+    }
+
+    private static String increment(Request request, Response response) {
+        response.type("application/json");
+        int id = updateBookId(request);
+        if (id == 0) {
+            return error(response, 400, "INVALID_BOOK_ID", "Book ID must be a positive integer.");
+        }
+
+        int quantity;
+        try {
+            quantity = numericField(request, "quantity").intValueExact();
+            if (quantity <= 0) {
+                throw new IllegalArgumentException();
+            }
+        } catch (IllegalArgumentException | ArithmeticException | JsonParseException e) {
+            return error(response, 400, "INVALID_QUANTITY",
+                    "Quantity must be a positive 32-bit integer.");
+        }
+
+        try {
+            Optional<BookInfo> updated = CatalogDatabase.increment(id, quantity);
+            if (updated.isPresent()) {
+                return GSON.toJson(updated.get());
+            }
+            // Catalog has no book deletion operation. A failed guarded update
+            // for an existing ID means the requested increase exceeded the limit.
+            if (CatalogDatabase.info(id).isPresent()) {
+                return error(response, 409, "STOCK_LIMIT_EXCEEDED",
+                        "The increase would exceed the maximum stock quantity.");
+            }
+            return error(response, 404, "BOOK_NOT_FOUND", "Book not found.");
+        } catch (SQLException e) {
+            System.err.println("Catalog increment failed: " + e.getMessage());
+            return error(response, 500, "INTERNAL_ERROR", "Could not update book stock.");
+        }
+    }
+
+    private static String updatePrice(Request request, Response response) {
+        response.type("application/json");
+        int id = updateBookId(request);
+        if (id == 0) {
+            return error(response, 400, "INVALID_BOOK_ID", "Book ID must be a positive integer.");
+        }
+
+        double price;
+        try {
+            BigDecimal value = numericField(request, "price");
+            price = value.doubleValue();
+            if (value.signum() < 0 || !Double.isFinite(price)
+                    || (price == 0 && value.signum() != 0)) {
+                throw new IllegalArgumentException();
+            }
+        } catch (IllegalArgumentException | JsonParseException e) {
+            return error(response, 400, "INVALID_PRICE",
+                    "Price must be a non-negative number representable by the catalog.");
+        }
+
+        try {
+            Optional<BookInfo> updated = CatalogDatabase.updatePrice(id, price);
+            if (updated.isPresent()) {
+                return GSON.toJson(updated.get());
+            }
+            return error(response, 404, "BOOK_NOT_FOUND", "Book not found.");
+        } catch (SQLException e) {
+            System.err.println("Catalog price update failed: " + e.getMessage());
+            return error(response, 500, "INTERNAL_ERROR", "Could not update book price.");
+        }
+    }
+
+    private static int updateBookId(Request request) {
+        try {
+            return Math.max(0, Integer.parseInt(request.params(":id")));
+        } catch (NumberFormatException e) {
+            return 0;
+        }
+    }
+
+    private static BigDecimal numericField(Request request, String name) {
+        JsonElement payload = REQUEST_JSON.fromJson(request.body(), JsonElement.class);
+        JsonElement field = payload != null && payload.isJsonObject()
+                ? payload.getAsJsonObject().get(name)
+                : null;
+        if (field == null || !field.isJsonPrimitive() || !field.getAsJsonPrimitive().isNumber()) {
+            throw new IllegalArgumentException("Expected a JSON number for " + name);
+        }
+        return field.getAsBigDecimal();
+    }
+
+    private static String error(Response response, int status, String code, String message) {
+        response.status(status);
+        return GSON.toJson(Map.of("code", code, "message", message));
     }
 }

@@ -150,6 +150,49 @@ public class CatalogDatabase {
     }
 
 
+    static Optional<BookInfo> increment(int id, int quantity) throws SQLException {
+        if (quantity <= 0) {
+            throw new IllegalArgumentException("Quantity must be positive.");
+        }
+        return updateBook("""
+                UPDATE books
+                SET quantity = quantity + ?1
+                WHERE id = ?2 AND quantity <= 2147483647 - ?1
+                RETURNING title, price, quantity;
+                """, id, quantity);
+    }
+
+    static Optional<BookInfo> updatePrice(int id, double price) throws SQLException {
+        if (!Double.isFinite(price) || price < 0) {
+            throw new IllegalArgumentException("Price must be finite and non-negative.");
+        }
+        return updateBook("""
+                UPDATE books
+                SET price = ?1
+                WHERE id = ?2
+                RETURNING title, price, quantity;
+                """, id, price);
+    }
+
+    private static Optional<BookInfo> updateBook(String sql, int id, Number value)
+            throws SQLException {
+        try (Connection connection = getConnection();
+             PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setObject(1, value);
+            statement.setInt(2, id);
+            try (ResultSet rows = statement.executeQuery()) {
+                if (!rows.next()) {
+                    return Optional.empty();
+                }
+                return Optional.of(new BookInfo(
+                        rows.getString("title"),
+                        rows.getDouble("price"),
+                        rows.getInt("quantity")
+                ));
+            }
+        }
+    }
+
     /**
      * Attempts to reduce a book's stock by one.
      * The conditional update and result lookup use the same transaction.

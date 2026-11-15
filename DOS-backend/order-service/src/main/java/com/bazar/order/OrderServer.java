@@ -119,6 +119,7 @@ public class OrderServer {
 
                 // Save the order only after validating the response.
                 long orderId = OrderDatabase.saveOrder(bookId);
+                System.out.println("bought book " + title);
 
                 res.status(201);
                 return GSON.toJson(Map.of(
