@@ -129,3 +129,24 @@ Both `409` responses contained `{"code":"OUT_OF_STOCK","message":"Book is out of
 The cleanup ran `BazarConcurrencyDb set 0 5`. SQLite and `GET /info/2` both confirmed book 2 was back at `5`. Existing orders `1` and `2` (both for book `1`) were preserved. Test order `3` for book `2` was intentionally retained. The final `docker compose ps -a` showed all four services running.
 
 This was one pair of requests per concurrency scenario and one restart of the existing containers. The run did not exercise sustained load, container recreation, or a failure between stock decrement and order storage.
+
+## Catalog Update Integration Checks
+
+From the repository root, package all three Java services with JDK 24. The script uses the existing local `bazar-catalog`, `bazar-order`, and `bazar-frontend` images. If they are unavailable, build them after packaging with `docker compose build catalog order frontend-service`.
+
+```powershell
+mvn -f DOS-backend/catalog-service/pom.xml package
+mvn -f DOS-backend/order-service/pom.xml package
+mvn -f DOS-backend/frontend-service/pom.xml package
+./DOS-backend/catalog-service/test-catalog-updates.ps1
+```
+
+If Docker is outside the shell's PATH, pass its executable path with `-Docker`. The script mounts all three freshly built JARs read-only in temporary containers on an isolated network with dynamically assigned loopback ports. Both SQLite files live on temporary in-memory mounts. The script stops its containers at the end and leaves the Compose databases and saved orders untouched.
+
+The first isolated Catalog and Order run on November 15, 2026 verified:
+
+- Invalid IDs and bodies returned HTTP `400`, missing books returned `404`, and a stock increase that would overflow returned `409 STOCK_LIMIT_EXCEEDED`. Rejected mutations preserved the original price and stock.
+- Concurrent increases of two and three copies and a price update to `12.75` all returned `200`. The final stock was `10` and the price was `12.75`. A subsequent update to a zero price preserved stock.
+- The existing decrement reduced stock one copy at a time. Two Order requests competed for the final copy and returned one `201` and one `409 OUT_OF_STOCK`. The receipt reported zero remaining copies, a further decrement was rejected, and the isolated SQLite order count went from zero to one.
+
+The final lab review repeated these checks and sent search, info, and both purchase requests through the Java Frontend from a host PowerShell client. Search and info returned `200`, a missing-book purchase returned `404`, and the competing purchases returned `201` and `409`. The script checked that exactly one purchase was saved and logged. See [captured program output](lab-output.md).

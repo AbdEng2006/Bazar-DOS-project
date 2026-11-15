@@ -24,6 +24,7 @@ public class FrontendServer {
 
                 try {
                     HttpResponse<String> catalogResponse = CatalogClient.search(topic);
+                    System.out.println("Frontend search returned HTTP " + catalogResponse.statusCode());
 
                     res.status(catalogResponse.statusCode());
                     return catalogResponse.body();
@@ -51,6 +52,7 @@ public class FrontendServer {
 
                 try {
                     HttpResponse<String> catalogResponse = CatalogClient.info(id);
+                    System.out.println("Frontend info returned HTTP " + catalogResponse.statusCode());
 
                     res.status(catalogResponse.statusCode());
                     return catalogResponse.body();
@@ -78,6 +80,7 @@ public class FrontendServer {
 
                 try {
                     HttpResponse<String> orderResponse = OrderClient.purchase(id);
+                    System.out.println("Frontend purchase returned HTTP " + orderResponse.statusCode());
 
                     res.status(orderResponse.statusCode());
                     return orderResponse.body();

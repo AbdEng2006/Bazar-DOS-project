@@ -61,13 +61,17 @@ The backend consists of three independent Java services communicating through HT
 | Catalog | GET | `/health` | Service health check |
 | Catalog | GET | `/search/:topic` | Search books by topic |
 | Catalog | GET | `/info/:id` | Retrieve book details |
-| Catalog | POST | `/books/:id/decrement` | Decrease available stock |
+| Catalog | POST | `/books/:id/decrement` | Decrease stock by one copy |
+| Catalog | POST | `/books/:id/increment` | Add stock with a JSON `quantity` |
+| Catalog | PUT | `/books/:id/price` | Set the price with a JSON `price` |
 | Order | GET | `/health` | Service health check |
 | Order | POST | `/purchase/:id` | Process and record a purchase |
 
 The Java Frontend Service is separate from the optional Next.js GUI located in [DOS-GUI](../DOS-GUI/).
 
 The service ports are defined in their Java server classes.
+
+The new update routes are called directly on Catalog. See the [Catalog update API](../docs/api-contract.md#4-catalog-updates) for request bodies and errors.
 
 ## Configuration
 
@@ -273,7 +277,7 @@ The [Docker concurrency run](../docs/testing.md#docker-concurrency-testing) reco
 
 These results come from manual testing, not an automated test suite.
 
-The backend projects do not currently include automated test sources or dedicated test dependencies.
+The backend POMs do not include a Maven-managed test suite. The [Catalog update integration script](catalog-service/test-catalog-updates.ps1) exercises the three Java services with disposable SQLite databases. It prints formatted search and info results from the host client and verifies the Order service's `bought book <title>` log after a successful purchase. See [how to run the checks](../docs/testing.md#catalog-update-integration-checks).
 
 The health-check endpoints confirm that each HTTP server is responding, but they do not independently verify database connectivity or communication with other services.
 
@@ -322,7 +326,7 @@ The backend currently implements the core functionality required for the Bazar.c
 
 ### Current Limitations
 
-- Automated integration and end-to-end tests have not been added.
+- The Catalog update integration script runs separately from Maven. GUI end-to-end checks are manual.
 - The health-check endpoints do not verify downstream services or database connectivity.
 - Dependency security warnings identified during the previous review have not been reassessed.
 - Recovery after stock is reduced but before the order is saved is an open design decision. The concurrency checks cover competing purchases for the last copy. See the [API contract](../docs/api-contract.md#decision-still-needed-during-implementation-design).

@@ -43,6 +43,8 @@ Bazar.com currently includes three Java backend services and a Next.js GUI.
 
 The backend supports book searches, book information retrieval, and purchase processing through HTTP REST APIs. The Catalog and Order services use SQLite databases for persistent storage.
 
+Catalog also supports direct stock increases, one-copy decrements, and price updates. See the [Catalog update API](docs/api-contract.md#4-catalog-updates), [isolated integration checks](docs/testing.md#catalog-update-integration-checks), and [lab design report](docs/lab-design.md).
+
 The Next.js GUI is integrated with the Java frontend service and supports searching for books, viewing book details, and purchasing available books.
 
 All four application components are containerized and can run together using Docker Compose. Named Docker volumes preserve Catalog and Order database files across container restarts and recreation.

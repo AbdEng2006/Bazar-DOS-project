@@ -1,6 +1,6 @@
 # Bazar.com API Contract
 
-This is our shared reference for connecting the services. It records the paths, JSON fields, and responses we agreed on. The Java services still need to implement this agreement.
+This is our shared reference for connecting the services. It records API paths, JSON fields, and responses.
 
 ## What is an API contract?
 
@@ -12,7 +12,7 @@ For example, if one side expects a field named `quantity`, the other side must u
 
 - Responses use JSON and an HTTP status code.
 - Use the field names and types shown below.
-- None of the requests in this document needs a request body. The topic or book ID is in the URL.
+- Search, book details, purchases, and the one-copy decrement need no request body. The Catalog stock increase and price update use JSON request bodies.
 - The GUI calls `/api/search/...`, `/api/info/...`, or `/api/purchase/...`.
 - Next.js forwards these requests to Frontend Service without `/api`, for example `/info/2`.
 - The GUI is the Next.js user interface. Frontend Service is a separate Java server.
@@ -180,6 +180,32 @@ If the book exists but has no stock, return **409**:
 ```
 
 These errors travel from Catalog through Order and Frontend to the GUI. In either case, no successful order is recorded.
+
+## 4. Catalog updates
+
+Call these operations directly on Catalog (port `8091`). They use a positive 32-bit integer book ID in the path. The Java Frontend and GUI do not forward the stock increase or price update routes.
+
+| Request | Body | Effect |
+| --- | --- | --- |
+| `POST /books/{id}/increment` | `{"quantity":3}` | Add a positive whole number of copies. The resulting stock cannot exceed `2147483647`. |
+| `POST /books/{id}/decrement` | None | Remove one available copy. This is the same operation Order uses for purchases. |
+| `PUT /books/{id}/price` | `{"price":12.75}` | Replace the price with a finite, non-negative JSON number representable by the existing SQLite REAL storage. Zero is allowed. |
+
+Each successful update returns **200** with the updated `title`, `price`, and `quantity`. The stock changes use guarded SQL updates, and price updates change only the price column. A successful response reflects the row updated by that request. Later concurrent requests can change it again.
+
+Order's one-copy decrement checks availability and updates stock in the same Catalog request. This satisfies the lab's availability check without creating a gap between a separate stock read and the update.
+
+Errors use the standard JSON `code` and `message` fields:
+
+| HTTP status | Code | When returned |
+| --- | --- | --- |
+| 400 | `INVALID_BOOK_ID` | The path ID is invalid. |
+| 400 | `INVALID_QUANTITY` | The increase body is invalid, or its quantity is missing, nonnumeric, fractional, non-positive, or outside the 32-bit range. |
+| 400 | `INVALID_PRICE` | The price body is invalid, or the price is missing, nonnumeric, negative, or outside the representable range. |
+| 404 | `BOOK_NOT_FOUND` | The book does not exist. |
+| 409 | `OUT_OF_STOCK` | A one-copy decrement was requested at zero stock. |
+| 409 | `STOCK_LIMIT_EXCEEDED` | The requested increase would exceed the stock limit. |
+| 500 | `INTERNAL_ERROR` | The database operation failed. |
 
 ## Responsibilities
 
