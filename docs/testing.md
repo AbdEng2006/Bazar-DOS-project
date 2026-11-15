@@ -150,3 +150,16 @@ The first isolated Catalog and Order run on November 15, 2026 verified:
 - The existing decrement reduced stock one copy at a time. Two Order requests competed for the final copy and returned one `201` and one `409 OUT_OF_STOCK`. The receipt reported zero remaining copies, a further decrement was rejected, and the isolated SQLite order count went from zero to one.
 
 The final lab review repeated these checks and sent search, info, and both purchase requests through the Java Frontend from a host PowerShell client. Search and info returned `200`, a missing-book purchase returned `404`, and the competing purchases returned `201` and `409`. The script checked that exactly one purchase was saved and logged. See [captured program output](lab-output.md).
+
+## Catalog Management GUI
+
+Use a disposable backend with fresh SQLite files. The verification run mounted the packaged Java JARs read-only into three temporary containers on a separate network. Catalog and Order used in-memory mounts for their databases. Java Frontend was published on `127.0.0.1:18090`. Next.js was built with `BOOKSTORE_API_URL=http://127.0.0.1:18090` and served on port `13000`. Existing Compose containers and volumes were outside the test.
+
+1. Open the storefront, then choose **Manage catalog**. Check that all four cards display live prices and stock.
+2. On book 2, submit a fractional stock quantity and a negative price. Verify that the page reports validation errors without sending write requests.
+3. Add three copies and set the price to `12.75`. Verify that both actions on the book are disabled during the pending request, that success feedback appears, and that the displayed stock and price reflect the successful responses.
+4. Send invalid and missing-book requests directly to the same-origin management API to verify that Next.js and Java Frontend preserve Catalog's `400` and `404` responses.
+5. Search the customer catalog and purchase book 2. Confirm that the purchase succeeds and management reads show the reduced stock.
+6. Stop only the disposable Catalog container. Verify that an update returns `503 CATALOG_UNAVAILABLE` and that the page displays the error without showing an unconfirmed update.
+
+The isolated run observed stock `5 → 8` and price `50 → 12.75` in the management page. The customer purchase returned `201` and reduced stock to `7`. Browser checks also covered validation before sending a request, disabled controls during a pending update, and the Catalog outage message.

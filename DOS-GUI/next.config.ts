@@ -6,10 +6,22 @@ import type { NextConfig } from "next";
 const base = process.env.BOOKSTORE_API_URL?.replace(/\/+$/, "");
 const nextConfig: NextConfig = {
   async rewrites() {
-    return { beforeFiles: base ? ["search", "info", "purchase"].map(operation => ({
+    if (!base) return [];
+    const storefront = ["search", "info", "purchase"].map(operation => ({
       source: `/api/${operation}/:value`,
       destination: `${base}/${operation}/:value`,
-    })) : [], afterFiles: [], fallback: [] };
+    }));
+    return { beforeFiles: [
+      ...storefront,
+      ...["search", "info"].map(operation => ({
+        source: `/api/manage/${operation}/:value`,
+        destination: `${base}/${operation}/:value`,
+      })),
+      ...["increment", "price"].map(operation => ({
+        source: `/api/manage/books/:id/${operation}`,
+        destination: `${base}/books/:id/${operation}`,
+      })),
+    ], afterFiles: [], fallback: [] };
   },
 };
 

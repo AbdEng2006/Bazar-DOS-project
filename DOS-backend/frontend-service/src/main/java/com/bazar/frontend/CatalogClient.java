@@ -71,4 +71,16 @@ public class CatalogClient {
 
         return HTTP_CLIENT.send(request, HttpResponse.BodyHandlers.ofString());
     }
+
+    static HttpResponse<String> update(String id, String operation, String method, String body)
+            throws IOException, InterruptedException {
+        String encodedId = URLEncoder.encode(id, StandardCharsets.UTF_8).replace("+", "%20");
+        HttpRequest request = HttpRequest.newBuilder()
+                .uri(URI.create(CATALOG_BASE_URL + "/books/" + encodedId + "/" + operation))
+                .timeout(Duration.ofSeconds(10))
+                .header("Content-Type", "application/json")
+                .method(method, HttpRequest.BodyPublishers.ofString(body))
+                .build();
+        return HTTP_CLIENT.send(request, HttpResponse.BodyHandlers.ofString());
+    }
 }

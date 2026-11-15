@@ -13,7 +13,7 @@ export const metadata: Metadata = {
 export default async function RootLayout({ children }: LayoutProps<"/">) {
   const saved = (await cookies()).get("bazar-theme")?.value;
   return <html lang="en" data-theme={saved === "dark" || saved === "light" ? saved : undefined}><body>
-    <header><Link className="brand" href="/">Bazar<span>.com</span></Link><span className="mast">The bookstore</span><ThemeToggle /></header>
+    <header><Link className="brand" href="/">Bazar<span>.com</span></Link><span className="mast">The bookstore</span><Link className="management-link" href="/manage">Manage catalog</Link><ThemeToggle /></header>
     {children}
   </body></html>;
 }

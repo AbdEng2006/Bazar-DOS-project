@@ -183,7 +183,16 @@ These errors travel from Catalog through Order and Frontend to the GUI. In eithe
 
 ## 4. Catalog updates
 
-Call these operations directly on Catalog (port `8091`). They use a positive 32-bit integer book ID in the path. The Java Frontend and GUI do not forward the stock increase or price update routes.
+These operations use a positive 32-bit integer book ID in the path. Catalog (port `8091`) owns the updates. Java Frontend (port `8090`) also accepts and forwards the stock increase and price update on the same paths. The GUI management page calls the same-origin routes below, which Next.js rewrites to Java Frontend in Backend Mode.
+
+| GUI route | Java Frontend route |
+| --- | --- |
+| `GET /api/manage/search/{topic}` | `GET /search/{topic}` |
+| `GET /api/manage/info/{id}` | `GET /info/{id}` |
+| `POST /api/manage/books/{id}/increment` | `POST /books/{id}/increment` |
+| `PUT /api/manage/books/{id}/price` | `PUT /books/{id}/price` |
+
+Management requests in Mock Mode return HTTP `503 BACKEND_REQUIRED`. Java Frontend preserves Catalog's status and JSON body. A communication failure during an update returns `503 CATALOG_UNAVAILABLE` with a message to check the current values before retrying. Management routes have no access control in this lab prototype.
 
 | Request | Body | Effect |
 | --- | --- | --- |

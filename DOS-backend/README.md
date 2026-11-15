@@ -58,6 +58,8 @@ The backend consists of three independent Java services communicating through HT
 | Frontend | GET | `/search/:topic` | Search books by topic |
 | Frontend | GET | `/info/:id` | Retrieve book details |
 | Frontend | POST | `/purchase/:id` | Purchase one book |
+| Frontend | POST | `/books/:id/increment` | Forward a stock increase to Catalog |
+| Frontend | PUT | `/books/:id/price` | Forward a price update to Catalog |
 | Catalog | GET | `/health` | Service health check |
 | Catalog | GET | `/search/:topic` | Search books by topic |
 | Catalog | GET | `/info/:id` | Retrieve book details |
@@ -71,7 +73,7 @@ The Java Frontend Service is separate from the optional Next.js GUI located in [
 
 The service ports are defined in their Java server classes.
 
-The new update routes are called directly on Catalog. See the [Catalog update API](../docs/api-contract.md#4-catalog-updates) for request bodies and errors.
+The GUI management page sends stock increases and price updates through Frontend. Catalog validates and saves the updates. These routes are not access-controlled in the lab prototype. See the [Catalog update API](../docs/api-contract.md#4-catalog-updates) for request bodies and errors.
 
 ## Configuration
 

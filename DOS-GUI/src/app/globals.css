@@ -80,6 +80,15 @@ header { gap:16px }
 .mast { margin-right:auto; border-left:1px solid var(--line); padding-left:16px }
 .theme-toggle { display:inline-flex; align-items:center; gap:8px; border-radius:30px; background:var(--surface); color:var(--ink); border-color:var(--line) }
 .theme-toggle span { font:1.4rem Georgia,serif }
+.management-link { color:var(--green); font-weight:600; text-underline-offset:4px }
+.management-note { color:var(--muted); margin-block:20px 26px }
+.management-card { padding:clamp(18px,3vw,32px) }
+.management-card h2 { text-transform:none }
+.management-card dl { gap:32px; margin-block:16px }
+.management-form { display:flex; flex-wrap:wrap; align-items:end; gap:8px 12px; margin-top:14px }
+.management-form label { flex:1 1 125px; display:grid; gap:4px; font-weight:600 }
+.management-form input { width:100%; min-width:0 }
+.management-feedback { margin-top:16px }
 .shelf-hero { background:#302744; border-radius:4px; padding-right:38% }
 .shelf-hero::after { inset:0 0 0 62%; background:url("/shelf-print.svg") center/contain no-repeat; opacity:1; mask-image:none }
 .shelf-hero .eyebrow { color:#e6bd9c }
@@ -95,6 +104,7 @@ header { gap:16px }
 .cover.tone3 { background-color:#78445c; background-image:repeating-radial-gradient(ellipse at 10% 110%,transparent 0 13px,#ffffff45 14px 15px) }
 [role="alert"] { background:light-dark(#fff0df,#412e31) }
 @media(max-width:650px) {
+  header { flex-wrap:wrap }
   .mast { display:none }
   .shelf-hero { padding-right:24px; padding-bottom:115px }
   .shelf-hero::after { inset:auto 10px 0 auto; width:165px; height:115px }

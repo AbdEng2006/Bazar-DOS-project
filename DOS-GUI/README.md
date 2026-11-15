@@ -87,6 +87,17 @@ The SQLite databases are stored in persistent Docker volumes. Avoid using `docke
 For complete backend packaging instructions and Docker configuration, see the [root README](../README.md).
 
 
+## Manage the catalog
+
+Run the GUI in Backend Mode, then choose **Manage catalog** in the header or open `/manage`. Each book card displays its current stock and price.
+
+- Enter a positive whole-number quantity and select **Add Stock**.
+- Enter a finite, nonnegative price and select **Update Price**. A price of zero is allowed.
+- A successful response refreshes both displayed values on the affected card. While a request is pending, both actions on that card are disabled.
+- If an update fails or its outcome cannot be confirmed, check the message and reload the book details before trying again.
+
+Next.js forwards these requests to Java Frontend, which calls Catalog. The page requires the Java services in Backend Mode. It is separate from customer search and purchase. **Management actions are not access-controlled in this lab prototype.** Anyone who can reach the application can use them. See the [Catalog update API](../docs/api-contract.md#4-catalog-updates).
+
 ## Follow a request through the code
 
 The following steps explain how a customer request moves through the Next.js GUI. The browser-side flow is the same in Mock Mode and Backend Mode, but the server handling the request depends on the configuration.
