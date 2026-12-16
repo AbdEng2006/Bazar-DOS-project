@@ -66,6 +66,13 @@ class Stack:
             time.sleep(0.25)
         raise RuntimeError(docker("logs", self.ids[name]))
 
+    def restart_stopped(self, name):
+        # Docker may reassign ephemeral host ports on a container restart.
+        cid = self.ids[name]
+        docker("start", cid)
+        self.ports[name] = int(docker("port", cid).rsplit(":", 1)[1])
+        self.ready(name)
+
     def call(self, name, path, method="GET", body=None, headers=None):
         conn = HTTPConnection("127.0.0.1", self.ports[name], timeout=30)
         try:

@@ -1,6 +1,6 @@
 """Exercise the complete five-server stack without touching persistent Compose volumes."""
 from lab_stack import Stack, docker
-from purchases import purchases
+from purchases import purchases, verify_orders
 
 
 def verify_cache(stack):
@@ -52,3 +52,20 @@ if __name__ == "__main__":
         assert result[0] == 503, result
         assert stack.call("catalog", "/info/5")[1]["quantity"] == 6
         print("PASS offline backup refuses new inventory change")
+        stack.restart_stopped("catalog-2")
+        result = stack.call("frontend", "/books/5/increment", "POST", {"quantity": 1})
+        assert result[0] == 200 and result[1]["quantity"] == 7, result
+        assert stack.call("catalog-2", "/info/5")[1] == result[1]
+        print("PASS catalog backup recovery and subsequent restock")
+
+        docker("stop", "-t", "1", stack.ids["order-2"])
+        key = {"Idempotency-Key": "recover-order"}
+        result = stack.call("order", "/purchase/5", "POST", headers=key)
+        assert result[0] == 503, result
+        assert stack.call("catalog", "/info/5")[1]["quantity"] == 7
+        stack.restart_stopped("order-2")
+        for name in ("order", "order-2"):
+            status, result, _ = stack.call(name, "/purchase/5", "POST", headers=key)
+            assert status == 201 and result["quantity"] == 6, result
+        verify_orders(stack, 5)
+        print("PASS order backup recovery and single debit on retry")
