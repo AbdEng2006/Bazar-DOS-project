@@ -22,15 +22,19 @@ The following requests require `X-Replication-Token` from the shared Docker envi
 
 | Receiver | Request | Handling |
 | --- | --- | --- |
-| Catalog backup | PUT `/internal/replicate/books/:id` | JSON price, quantity and version. Newer snapshots and identical retries return 200. Stale or conflicting data returns 409. |
+| Catalog backup | PUT `/internal/replicate/bootstrap` | Installs books and debit receipts in one transaction before accepting reads. |
+| Catalog backup | PUT `/internal/replicate/books/:id` | JSON price, quantity, version and an optional keyed debit receipt. Newer snapshots and identical retries return 200. Stale or conflicting data returns 409. |
 | Order backup | PUT `/internal/replicate/orders` | Primary sends the order ID, book ID, timestamp and receipt fields. Acknowledgement echoes the stored entry. |
-| Frontend | POST `/internal/cache/:id/:phase` | `begin` evicts and marks an item busy, `evict` clears it before the backup write, `end` clears the mark and evicts again. |
+| Frontend | POST `/internal/cache/:id/:phase` | `begin` evicts and marks an item busy, `evict` clears it before the backup write, `end` clears the mark and evicts again. A bootstrap uses `reset` to clear all entries. |
+
+Catalog health reports `ready`. A backup can respond to health probes while still returning 503 for reads. The frontend retries those reads on the primary. The primary checks readiness before writes and every three seconds in the background. During initial synchronization the primary can replace version-one seed data with migrated values. A newer backup version or an inconsistent receipt blocks synchronization for inspection.
 
 ## Isolated checks
 
 Run each command separately. Each script creates temporary containers with new databases and removes its own containers on exit. Run without the Python optimization flag so assertions remain active.
 
 ```powershell
+python tests/bootstrap.py
 python tests/catalog_replication.py
 python tests/lab_stack.py
 python tests/purchases.py
@@ -38,7 +42,7 @@ python tests/consistency.py
 python tests/benchmark.py
 ```
 
-The first script checks permissions, validation and version handling. The second compares both catalogs after price changes, stock changes and repeated debits. The third compares SQLite tables and races eight buyers. The fourth adds cache checks and an offline backup. The benchmark overwrites `docs/lab2/timings.csv` progressively. Wait for all four trials before using its output.
+The bootstrap test upgrades a modified four-book database, replaces a running backup and compares both SQLite debit histories. The replication test covers permissions, validation and versions. The stack test compares both catalogs after writes and repeated debits. The purchase test compares order tables and races eight buyers. The consistency test adds cache isolation, invalidation and recovery after stopping each backup. The benchmark overwrites `docs/lab2/timings.csv` progressively. Wait for all four trials before using its output.
 
 The Java check exercises the database directly. Use a new file each time.
 

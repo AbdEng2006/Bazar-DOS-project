@@ -1,31 +1,31 @@
 # Lab 2 | Captured program output
 
-These excerpts are from the December 16, 2026 local verification. The existing Compose databases and the disposable test databases have different starting stock. See [API and tests](testing.md) to repeat the checks.
+These excerpts are from the December 17, 2026 local verification. The existing Compose databases and the disposable test databases have different starting stock. See [API and tests](testing.md) to repeat the checks.
 
 ## Compose deployment
 
 `docker compose ps --format '{{.Service}} {{.Status}}'` after applying the default cache settings
 
 ```text
-catalog Up 3 seconds
-catalog-2 Up 3 seconds
-frontend-service Up 1 second
+catalog Up 9 seconds
+catalog-2 Up 8 seconds
+frontend-service Up 7 seconds
 gui Up 2 days
-order Up 30 seconds
-order-2 Up 28 seconds
+order Up 23 minutes
+order-2 Up 23 minutes
 ```
 
 HTTP health checks on the published Java ports
 
 ```text
 8090 {"status":"UP","service":"frontend"}
-8091 {"status":"UP","service":"catalog","role":"PRIMARY"}
+8091 {"ready":true,"status":"UP","role":"PRIMARY","service":"catalog"}
 8092 {"service":"order","role":"PRIMARY","status":"UP"}
-8093 {"service":"catalog","status":"UP","role":"BACKUP"}
+8093 {"role":"BACKUP","service":"catalog","ready":true,"status":"UP"}
 8094 {"status":"UP","service":"order","role":"BACKUP"}
 ```
 
-Before and after row comparison on the existing volumes, excluding the newly added version column from the old-row projection
+Earlier December 16 migration check, before and after row comparison on the existing volumes, excluding the newly added version column from the old-row projection
 
 ```text
 catalog 7 7 preserved True
@@ -43,15 +43,15 @@ With caching disabled, `python tests/round_robin.py` used invalid IDs for write 
 
 ```text
 Order rotation and primary-only inventory writes OK. Sequential reads: ['catalog:8091', 'catalog-2:8091', 'catalog:8091', 'catalog-2:8091']
-Concurrent reads: Counter({'catalog:8091': 20, 'catalog-2:8091': 20})
+Concurrent reads: Counter({'catalog-2:8091': 20, 'catalog:8091': 20})
 ```
 
-With caching restored, two calls to `GET /info/5` through 8090 and one to `GET /api/info/5` through 3000 returned the following. The first two lines include the X-Cache and X-Backend headers.
+With caching restored, two calls to `GET /info/5` through 8090 and one to `GET /api/info/5` through 3000 returned the following. All three lines include the X-Cache and X-Backend headers.
 
 ```text
 MISS catalog:8091 {"title":"How to finish Project 3 on time","price":30.0,"quantity":5}
 HIT frontend-cache {"title":"How to finish Project 3 on time","price":30.0,"quantity":5}
-{"title":"How to finish Project 3 on time","price":30.0,"quantity":5}
+HIT frontend-cache {"title":"How to finish Project 3 on time","price":30.0,"quantity":5}
 ```
 
 ## Version handling and write permissions
@@ -68,11 +68,24 @@ PASS: concurrent versions 4 and 5, version 5 survives reinitialization
 ```text
 PASS backup reads work and all direct writes are blocked without changing the book
 PASS backup validation, authentication, version checks and readback
-PASS backup reads work and all direct writes are blocked without changing the book
 PASS missing server token
 PASS primary refuses writes without its backup
 PASS STANDALONE rejects replication and accepts regular updates
 ```
+
+## Upgrade and replacement
+
+`python tests/bootstrap.py` with disposable databases
+
+```text
+PASS backup with no snapshot blocks search and info
+PASS migrated four-book primary wins over version-one seeds and book 2 stays writable
+PASS identical debit receipt on both catalogs
+PASS identical debit receipt on both catalogs
+PASS replacement backup caught up without a write and no seed stock was served
+```
+
+A first startup attempt timed out. The repeat completed. After a backup restart the recovery check waits for readiness before issuing a restock. A health response alone can precede synchronization and the write can return 503.
 
 ## Purchases, invalidation and recovery
 
@@ -82,19 +95,21 @@ PASS STANDALONE rejects replication and accepts regular updates
 PASS same key via both order servers: {'orderId': 1, 'title': 'How to get a good grade in DOS in 40 minutes a day', 'quantity': 3}
 PASS last copy race: [201, 409, 409, 409, 409, 409, 409, 409]
 PASS both databases match including IDs, timestamps and receipts: 3 orders
-price invalidation microseconds 6457
+price invalidation microseconds 7763
 /info/5 MISS catalog:8091 {'title': 'How to finish Project 3 on time', 'price': 17.25, 'quantity': 5}
 /info/05 HIT frontend-cache {'title': 'How to finish Project 3 on time', 'price': 17.25, 'quantity': 5}
-increment invalidation microseconds 7093
+increment invalidation microseconds 5387
 /info/5 MISS catalog-2:8091 {'title': 'How to finish Project 3 on time', 'price': 17.25, 'quantity': 8}
 /info/05 HIT frontend-cache {'title': 'How to finish Project 3 on time', 'price': 17.25, 'quantity': 8}
-decrement invalidation microseconds 7741
+decrement invalidation microseconds 4640
 /info/5 MISS catalog:8091 {'title': 'How to finish Project 3 on time', 'price': 17.25, 'quantity': 7}
 /info/05 HIT frontend-cache {'title': 'How to finish Project 3 on time', 'price': 17.25, 'quantity': 7}
 /info/5 MISS catalog-2:8091 {'title': 'How to finish Project 3 on time', 'price': 17.25, 'quantity': 6}
 /info/5 HIT frontend-cache {'title': 'How to finish Project 3 on time', 'price': 17.25, 'quantity': 6}
 /search/distributed%20systems MISS catalog:8091 [{'id': 1, 'title': 'How to get a good grade in DOS in 40 minutes a day'}, {'id': 2, 'title': 'RPCs for Noobs'}, {'id': 5, 'title': 'How to finish Project 3 on time'}]
 /search/distributed%20systems HIT frontend-cache [{'id': 1, 'title': 'How to get a good grade in DOS in 40 minutes a day'}, {'id': 2, 'title': 'RPCs for Noobs'}, {'id': 5, 'title': 'How to finish Project 3 on time'}]
+/search/distributed%20systems HIT frontend-cache [{'id': 1, 'title': 'How to get a good grade in DOS in 40 minutes a day'}, {'id': 2, 'title': 'RPCs for Noobs'}, {'id': 5, 'title': 'How to finish Project 3 on time'}]
+PASS invalid book ID cannot hit a cached search
 PASS price, restock, debit, purchase, search and authorization
 PASS offline backup refuses new inventory change
 PASS catalog backup recovery and subsequent restock

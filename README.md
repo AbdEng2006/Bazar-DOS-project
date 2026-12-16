@@ -94,7 +94,7 @@ Docker Compose starts six containers for Lab 2. Each pair of replicas uses the s
 | Catalog Service | 8091 | Book catalog and inventory |
 | Order Service | 8092 | Purchase processing |
 | Catalog 2 | 8093 | Independent catalog, internal port 8091 |
-| Order 2 | 8094 | Uses catalog-2 on internal port 8091 |
+| Order 2 | 8094 | Forwards purchases to Order 1, which debits Catalog 1 |
 
 Use the Java frontend on port 8090 for normal client calls. The internal Docker ports of the second replicas match the first pair. To compare caching modes set `CACHE_ENABLED=false` or `true` in the root `.env` and run `docker compose up -d` again. The default is enabled. See [the lab checks](docs/lab2/testing.md) for reproducible tests.
 
