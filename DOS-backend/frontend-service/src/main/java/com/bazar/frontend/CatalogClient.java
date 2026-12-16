@@ -8,6 +8,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * Sends HTTP requests from the Frontend Service to the Catalog Service.
@@ -15,11 +16,22 @@ import java.time.Duration;
 public class CatalogClient {
 
 
-    private static final String CATALOG_BASE_URL =
+    private static final String PRIMARY_URL =
             System.getenv().getOrDefault(
                     "CATALOG_URL",
                     "http://localhost:8091"
             );
+
+    // Local runs with only one catalog keep using the primary for every request.
+    private static final String SECONDARY_URL =
+            System.getenv().getOrDefault("CATALOG_SECONDARY_URL", PRIMARY_URL);
+    private static final AtomicInteger NEXT_READ = new AtomicInteger(0);
+
+    // Search and info share one turn counter, even across concurrent requests.
+    private static String nextReadUrl() {
+        int turn = NEXT_READ.getAndUpdate(current -> 1 - current);
+        return turn == 0 ? PRIMARY_URL : SECONDARY_URL;
+    }
 
     private static final HttpClient HTTP_CLIENT = HttpClient.newBuilder()
             .connectTimeout(Duration.ofSeconds(5))
@@ -40,7 +52,7 @@ public class CatalogClient {
                 .replace("+", "%20");
 
         HttpRequest request = HttpRequest.newBuilder()
-                .uri(URI.create(CATALOG_BASE_URL + "/search/" + encodedTopic))
+                .uri(URI.create(nextReadUrl() + "/search/" + encodedTopic))
                 .timeout(Duration.ofSeconds(10))
                 .GET()
                 .build();
@@ -64,7 +76,7 @@ public class CatalogClient {
                 .replace("+", "%20");
 
         HttpRequest request = HttpRequest.newBuilder()
-                .uri(URI.create(CATALOG_BASE_URL + "/info/" + encodedId))
+                .uri(URI.create(nextReadUrl() + "/info/" + encodedId))
                 .timeout(Duration.ofSeconds(10))
                 .GET()
                 .build();
@@ -76,7 +88,7 @@ public class CatalogClient {
             throws IOException, InterruptedException {
         String encodedId = URLEncoder.encode(id, StandardCharsets.UTF_8).replace("+", "%20");
         HttpRequest request = HttpRequest.newBuilder()
-                .uri(URI.create(CATALOG_BASE_URL + "/books/" + encodedId + "/" + operation))
+                .uri(URI.create(PRIMARY_URL + "/books/" + encodedId + "/" + operation))
                 .timeout(Duration.ofSeconds(10))
                 .header("Content-Type", "application/json")
                 .method(method, HttpRequest.BodyPublishers.ofString(body))

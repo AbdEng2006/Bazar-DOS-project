@@ -26,10 +26,7 @@ public class FrontendServer {
 
                 try {
                     HttpResponse<String> catalogResponse = CatalogClient.search(topic);
-                    System.out.println("Frontend search returned HTTP " + catalogResponse.statusCode());
-
-                    res.status(catalogResponse.statusCode());
-                    return catalogResponse.body();
+                    return forwardResponse(res, catalogResponse);
                 } catch (IOException e) {
                     System.err.println("Catalog search request failed: " + e.getMessage());
 
@@ -54,10 +51,7 @@ public class FrontendServer {
 
                 try {
                     HttpResponse<String> catalogResponse = CatalogClient.info(id);
-                    System.out.println("Frontend info returned HTTP " + catalogResponse.statusCode());
-
-                    res.status(catalogResponse.statusCode());
-                    return catalogResponse.body();
+                    return forwardResponse(res, catalogResponse);
                 } catch (IOException e) {
                     System.err.println("Catalog info request failed: " + e.getMessage());
 
@@ -82,10 +76,7 @@ public class FrontendServer {
 
                 try {
                     HttpResponse<String> orderResponse = OrderClient.purchase(id);
-                    System.out.println("Frontend purchase returned HTTP " + orderResponse.statusCode());
-
-                    res.status(orderResponse.statusCode());
-                    return orderResponse.body();
+                    return forwardResponse(res, orderResponse);
                 } catch (IOException e) {
                     System.err.println("Order purchase request failed: " + e.getMessage());
 
@@ -114,13 +105,21 @@ public class FrontendServer {
         }
     }
 
+    private static String forwardResponse(Response response, HttpResponse<String> upstream) {
+        // Report the actual responding service without advancing the read counter.
+        response.header("X-Backend", upstream.uri().getAuthority());
+        System.out.printf("%s %s -> %s HTTP %d%n", upstream.request().method(),
+                upstream.uri().getRawPath(), upstream.uri().getAuthority(), upstream.statusCode());
+        response.status(upstream.statusCode());
+        return upstream.body();
+    }
+
     private static String forwardCatalogUpdate(Request request, Response response, String operation) {
         response.type("application/json");
         try {
             HttpResponse<String> upstream = CatalogClient.update(
                     request.params(":id"), operation, request.requestMethod(), request.body());
-            response.status(upstream.statusCode());
-            return upstream.body();
+            return forwardResponse(response, upstream);
         } catch (IOException e) {
             System.err.println("Catalog " + operation + " request failed: " + e.getMessage());
         } catch (InterruptedException e) {

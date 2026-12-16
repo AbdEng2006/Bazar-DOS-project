@@ -61,11 +61,13 @@ services:
     image: bazar-frontend
     environment:
       CATALOG_URL: http://catalog:8091
+      CATALOG_SECONDARY_URL: http://catalog-2:8091
       ORDER_URL: http://order:8092
     ports:
       - "8090:8090"
     depends_on:
       - catalog
+      - catalog-2
       - order
     restart: unless-stopped
 

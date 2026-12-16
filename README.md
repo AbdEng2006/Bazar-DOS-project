@@ -129,6 +129,8 @@ Docker Compose starts six containers for Lab 2. Each pair of replicas uses the s
 | Catalog 2 | 8093 | Independent catalog, internal port 8091 |
 | Order 2 | 8094 | Uses catalog-2 on internal port 8091 |
 
+In Phase 3, the frontend alternates search and info requests between both catalogs. Purchases go to the first order service. Stock and price changes go to the first catalog. The second catalog can return stale data after a write until replication is implemented. Compose does not copy existing Lab 1 data to new volumes automatically.
+
 Open [http://localhost:3000](http://localhost:3000) to access the application.
 
 ### Check Container Status
