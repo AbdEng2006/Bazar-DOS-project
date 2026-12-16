@@ -15,7 +15,12 @@ final class BookCache {
     private long generation;
 
     synchronized void invalidate(String id, String phase) {
-        entries.remove(id);
+        if ("reset".equals(phase)) {
+            entries.clear();
+            writing.clear();
+        } else {
+            entries.remove(id);
+        }
         generation++;
         if ("begin".equals(phase)) writing.add(id);
         if ("end".equals(phase)) writing.remove(id);

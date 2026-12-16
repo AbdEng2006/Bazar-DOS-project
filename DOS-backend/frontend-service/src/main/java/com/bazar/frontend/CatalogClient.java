@@ -51,15 +51,25 @@ public class CatalogClient {
         String encodedTopic = URLEncoder.encode(topic, StandardCharsets.UTF_8)
                 .replace("+", "%20");
 
-        HttpRequest request = HttpRequest.newBuilder()
-                .uri(URI.create(nextReadUrl() + "/search/" + encodedTopic))
-                .timeout(Duration.ofSeconds(10))
-                .GET()
-                .build();
-
-        return HTTP_CLIENT.send(request, HttpResponse.BodyHandlers.ofString());
+        return read(nextReadUrl(), "/search/" + encodedTopic);
     }
 
+    // Never serve seed data from a recovering backup. Only safe reads can be retried.
+    private static HttpResponse<String> read(String target, String path) throws IOException, InterruptedException {
+        try {
+            var reply = get(target + path);
+            if (reply.statusCode() != 503 || target.equals(PRIMARY_URL)) return reply;
+        } catch (IOException e) {
+            if (target.equals(PRIMARY_URL)) throw e;
+        }
+        return get(PRIMARY_URL + path);
+    }
+
+    private static HttpResponse<String> get(String url) throws IOException, InterruptedException {
+        HttpRequest request = HttpRequest.newBuilder(URI.create(url))
+                .timeout(Duration.ofSeconds(10)).GET().build();
+        return HTTP_CLIENT.send(request, HttpResponse.BodyHandlers.ofString());
+    }
 
     /**
      * Requests book details and returns the Catalog Service response.
@@ -75,13 +85,7 @@ public class CatalogClient {
         String encodedId = URLEncoder.encode(id, StandardCharsets.UTF_8)
                 .replace("+", "%20");
 
-        HttpRequest request = HttpRequest.newBuilder()
-                .uri(URI.create((primaryOnly ? PRIMARY_URL : nextReadUrl()) + "/info/" + encodedId))
-                .timeout(Duration.ofSeconds(10))
-                .GET()
-                .build();
-
-        return HTTP_CLIENT.send(request, HttpResponse.BodyHandlers.ofString());
+        return read(primaryOnly ? PRIMARY_URL : nextReadUrl(), "/info/" + encodedId);
     }
 
     static HttpResponse<String> update(String id, String operation, String method, String body)

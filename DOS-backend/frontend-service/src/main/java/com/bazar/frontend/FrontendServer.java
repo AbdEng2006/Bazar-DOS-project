@@ -28,7 +28,7 @@ public class FrontendServer {
                     return "{\"code\":\"FORBIDDEN\"}";
                 }
                 String phase = req.params(":phase");
-                if (!java.util.Set.of("begin", "end", "evict").contains(phase)) {
+                if (!java.util.Set.of("begin", "end", "evict", "reset").contains(phase)) {
                     res.status(400);
                     return "{\"code\":\"INVALID_PHASE\"}";
                 }

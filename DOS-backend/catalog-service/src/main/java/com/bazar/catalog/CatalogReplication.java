@@ -53,12 +53,26 @@ final class CatalogReplication {
         }
     }
 
+    record Health(String role, boolean ready) {}
+    record Bootstrap(java.util.List<CatalogDatabase.Seed> books) {}
+
+    private boolean ready() throws IOException, InterruptedException {
+        var response = send(HttpRequest.newBuilder(peer.resolve("/health")).GET());
+        Health health = gson.fromJson(response.body(), Health.class);
+        if (response.statusCode() != 200 || health == null || !"BACKUP".equals(health.role())) {
+            throw new IOException("Invalid catalog peer");
+        }
+        return health.ready();
+    }
+
     private void synchronizeAll() throws Exception {
         if (token == null || token.isBlank()) throw new IOException("Missing replication token");
-        for (var book : CatalogDatabase.snapshots(0)) {
-            replicate(book);
-            invalidate(book.id(), "end");
-        }
+        var snapshot = new Bootstrap(CatalogDatabase.exportBooks());
+        var reply = send(HttpRequest.newBuilder(peer.resolve("/internal/replicate/bootstrap"))
+                .header("X-Replication-Token", token).header("Content-Type", "application/json")
+                .PUT(HttpRequest.BodyPublishers.ofString(gson.toJson(snapshot))));
+        if (reply.statusCode() != 200) throw new IOException("Bootstrap HTTP " + reply.statusCode());
+        invalidate(0, "reset");
         for (int id : pending) invalidate(id, "end");
         pending.clear();
         needsSync = false;
@@ -68,9 +82,8 @@ final class CatalogReplication {
     void start() {
         Executors.newSingleThreadScheduledExecutor().scheduleWithFixedDelay(() -> {
             synchronized (this) {
-                if (!needsSync) return;
                 try {
-                    synchronizeAll();
+                    if (needsSync || !ready()) synchronizeAll();
                 } catch (Exception e) {
                     System.err.println("Catalog sync pending: " + e.getMessage());
                 }
@@ -81,12 +94,7 @@ final class CatalogReplication {
     synchronized Object write(int id, spark.Request req, spark.Response res, Route handler) throws Exception {
         if (id == 0) return handler.handle(req, res);
         try {
-            if (needsSync) synchronizeAll();
-            // Refuse a new debit if the backup is already offline.
-            var health = send(HttpRequest.newBuilder(peer.resolve("/health")).GET());
-            if (health.statusCode() != 200 || !health.body().contains("BACKUP")) {
-                throw new IOException("Catalog backup is unavailable");
-            }
+            if (needsSync || !ready()) synchronizeAll();
             pending.add(id);
             long micros = invalidate(id, "begin");
             Object response = handler.handle(req, res);

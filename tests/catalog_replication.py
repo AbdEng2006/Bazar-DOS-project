@@ -2,6 +2,8 @@
 
 import json
 import os
+import sqlite3
+from tempfile import TemporaryDirectory
 from contextlib import contextmanager
 from http.client import HTTPConnection
 from pathlib import Path
@@ -56,6 +58,18 @@ def catalog(role, token=TOKEN):
             sleep(0.25)
         else:
             raise TimeoutError(f"{role} failed to start")
+        if role == "BACKUP":
+            assert call(port, "GET", "/info/1")[0] == 503
+            if token:
+                with TemporaryDirectory() as tmp:
+                    path = Path(tmp) / "seed.db"
+                    docker("cp", container + ":/tmp/check.db", str(path))
+                    db = sqlite3.connect(path)
+                    db.row_factory = sqlite3.Row
+                    books = [dict(row) for row in db.execute("SELECT * FROM books")]
+                    db.close()
+                status, result = call(port, "PUT", "/internal/replicate/bootstrap", {"books": books})
+                assert status == 200, result
         yield port
     finally:
         docker("stop", "-t", "2", container)
@@ -106,7 +120,7 @@ if __name__ == "__main__":
         assert status == 200 and book["price"] == 29.5 and book["quantity"] == 0
         print("PASS backup validation, authentication, version checks and readback")
     with catalog("BACKUP", token="") as port:
-        check_read_only(port)
+        assert call(port, "POST", "/books/1/decrement")[0] == 403
         expect(port, 503, "REPLICATION_DISABLED", snapshot)
         print("PASS missing server token")
     for role in ("PRIMARY", "STANDALONE"):

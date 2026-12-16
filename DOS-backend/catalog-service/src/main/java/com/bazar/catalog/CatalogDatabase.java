@@ -201,6 +201,61 @@ public class CatalogDatabase {
         return books;
     }
 
+    record Seed(int id, String title, String topic, double price, int quantity, long version) {}
+
+    static List<Seed> exportBooks() throws SQLException {
+        var result = new ArrayList<Seed>();
+        try (var db = getConnection(); var query = db.createStatement();
+             var rows = query.executeQuery("SELECT id,title,topic,price,quantity,version FROM books ORDER BY id")) {
+            while (rows.next()) {
+                result.add(new Seed(rows.getInt(1), rows.getString(2), rows.getString(3),
+                        rows.getDouble(4), rows.getInt(5), rows.getLong(6)));
+            }
+        }
+        return result;
+    }
+
+    // Only authenticated bootstrap can replace a version-one seed with migrated Lab 1 data.
+    // Never roll back a newer version or silently discard an unexpected local book.
+    static void installBooks(List<Seed> books) throws SQLException {
+        if (books == null || books.isEmpty()) throw new IllegalArgumentException("Missing catalog");
+        String sql = """
+                INSERT INTO books(id,title,topic,price,quantity,version) VALUES(?,?,?,?,?,?)
+                ON CONFLICT(id) DO UPDATE SET title=excluded.title, topic=excluded.topic,
+                    price=excluded.price, quantity=excluded.quantity, version=excluded.version
+                WHERE books.version < excluded.version OR books.version = 1 OR
+                    (books.version=excluded.version AND books.title=excluded.title AND books.topic=excluded.topic
+                     AND books.price=excluded.price AND books.quantity=excluded.quantity)
+                """;
+        try (var db = getConnection(); var upsert = db.prepareStatement(sql)) {
+            db.setAutoCommit(false);
+            try {
+                var ids = new java.util.HashSet<Integer>();
+                for (Seed book : books) {
+                    if (book == null || book.id() <= 0 || !ids.add(book.id()) || book.version() <= 0
+                            || book.title() == null || book.topic() == null || book.quantity() < 0
+                            || book.price() < 0 || !Double.isFinite(book.price())) {
+                        throw new IllegalArgumentException("Invalid catalog row");
+                    }
+                    upsert.setInt(1, book.id());
+                    upsert.setString(2, book.title());
+                    upsert.setString(3, book.topic());
+                    upsert.setDouble(4, book.price());
+                    upsert.setInt(5, book.quantity());
+                    upsert.setLong(6, book.version());
+                    if (upsert.executeUpdate() != 1) throw new SQLException("Divergent book " + book.id());
+                }
+                try (var count = db.createStatement(); var row = count.executeQuery("SELECT COUNT(*) FROM books")) {
+                    if (!row.next() || row.getInt(1) != books.size()) throw new SQLException("Catalog size mismatch");
+                }
+                db.commit();
+            } catch (SQLException | RuntimeException e) {
+                db.rollback();
+                throw e;
+            }
+        }
+    }
+
     enum ReplicationStatus { APPLIED, DUPLICATE, STALE, CONFLICT, BOOK_NOT_FOUND }
 
     /**

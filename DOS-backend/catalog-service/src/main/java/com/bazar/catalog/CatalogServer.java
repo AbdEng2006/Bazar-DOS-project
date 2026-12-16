@@ -30,6 +30,9 @@ public class CatalogServer {
             .setStrictness(Strictness.STRICT)
             .create();
 
+    // Process-local on purpose. A restarted backup must obtain a fresh snapshot before serving reads.
+    private static volatile boolean ready;
+
     private enum ReplicaRole { STANDALONE, PRIMARY, BACKUP }
 
     private record ReplicaConfig(ReplicaRole role, URI peerUrl) {
@@ -97,11 +100,19 @@ public class CatalogServer {
         }
         var sync = replica.role() == ReplicaRole.PRIMARY
                 ? new CatalogReplication(replica.peerUrl(), System.getenv("REPLICATION_TOKEN")) : null;
+        ready = replica.role() != ReplicaRole.BACKUP;
         port(8091);
 
         get("/health", (req, res) -> {
             res.type("application/json");
-            return GSON.toJson(Map.of("status", "UP", "service", "catalog", "role", replica.role()));
+            return GSON.toJson(Map.of("status", "UP", "service", "catalog", "role", replica.role(), "ready", ready));
+        });
+
+        before((req, res) -> {
+            if (!ready && "GET".equals(req.requestMethod()) && !"/health".equals(req.pathInfo())) {
+                res.type("application/json");
+                halt(503, error(res, 503, "RECOVERING", "Waiting for the primary snapshot."));
+            }
         });
 
         get("/search/:topic", (req, res) -> {
@@ -239,6 +250,11 @@ public class CatalogServer {
         post("/books/:id/increment", directWrite(replica.role(), sync, CatalogServer::increment));
         put("/books/:id/price", directWrite(replica.role(), sync, CatalogServer::updatePrice));
         String token = System.getenv("REPLICATION_TOKEN");
+        put("/internal/replicate/bootstrap", (req, res) -> {
+            String rejection = authorizeReplica(req, res, replica.role(), token);
+            if (rejection != null) return rejection;
+            return bootstrap(req, res);
+        });
         put("/internal/replicate/books/:id", (req, res) ->
                 replicateBook(req, res, replica.role(), token));
 
@@ -261,7 +277,7 @@ public class CatalogServer {
         };
     }
 
-    private static String replicateBook(Request request, Response response, ReplicaRole role, String token) {
+    private static String authorizeReplica(Request request, Response response, ReplicaRole role, String token) {
         response.type("application/json");
         if (role != ReplicaRole.BACKUP) {
             return error(response, 403, "NOT_BACKUP", "Only a backup can receive snapshots.");
@@ -274,6 +290,33 @@ public class CatalogServer {
                 supplied.getBytes(StandardCharsets.UTF_8))) {
             return error(response, 403, "FORBIDDEN", "Invalid replication credentials.");
         }
+        return null;
+    }
+
+    private static synchronized String bootstrap(Request request, Response response) {
+        try {
+            var image = REQUEST_JSON.fromJson(request.body(), CatalogReplication.Bootstrap.class);
+            if (image == null) throw new IllegalArgumentException();
+            ready = false;
+            CatalogReplication.invalidate(0, "reset");
+            CatalogDatabase.installBooks(image.books());
+            ready = true;
+            return GSON.toJson(Map.of("status", "READY"));
+        } catch (IllegalArgumentException | JsonParseException e) {
+            return error(response, 400, "INVALID_BOOTSTRAP", "Invalid initial snapshot.");
+        } catch (SQLException e) {
+            System.err.println("Bootstrap refused: " + e.getMessage());
+            return error(response, 409, "BOOTSTRAP_CONFLICT", "Check replica contents.");
+        } catch (java.io.IOException | InterruptedException e) {
+            if (e instanceof InterruptedException) Thread.currentThread().interrupt();
+            return error(response, 503, "CACHE_UNAVAILABLE", "Cannot clear stale entries.");
+        }
+    }
+
+    private static synchronized String replicateBook(Request request, Response response, ReplicaRole role, String token) {
+        String rejection = authorizeReplica(request, response, role, token);
+        if (rejection != null) return rejection;
+        if (!ready) return error(response, 503, "RECOVERING", "Waiting for the primary snapshot.");
         int id = updateBookId(request);
         if (id == 0) {
             return error(response, 400, "INVALID_BOOK_ID", "Book ID must be a positive integer.");
