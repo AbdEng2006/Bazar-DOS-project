@@ -6,6 +6,8 @@ services:
     image: bazar-catalog
     environment:
       CATALOG_DB_PATH: /data/catalog.db
+      REPLICA_ROLE: PRIMARY
+      REPLICA_URL: http://catalog-2:8091
     volumes:
       - catalog-data:/data
     ports:
@@ -18,6 +20,8 @@ services:
     restart: unless-stopped
     environment:
       CATALOG_DB_PATH: /data/catalog.db
+      REPLICA_ROLE: BACKUP
+      REPLICA_URL: http://catalog:8091
     depends_on:
       - catalog
     volumes:
@@ -32,6 +36,8 @@ services:
     environment:
       CATALOG_URL: http://catalog:8091
       ORDER_DB_PATH: /data/orders.db
+      REPLICA_ROLE: PRIMARY
+      REPLICA_URL: http://order-2:8092
     volumes:
       - order-data:/data
     ports:
@@ -45,10 +51,12 @@ services:
     pull_policy: never
     restart: unless-stopped
     environment:
-      CATALOG_URL: http://catalog-2:8091
+      CATALOG_URL: http://catalog:8091
       ORDER_DB_PATH: /data/orders.db
+      REPLICA_ROLE: BACKUP
+      REPLICA_URL: http://order:8092
     depends_on:
-      - catalog-2
+      - catalog
       - order
     volumes:
       - order-2-data:/data

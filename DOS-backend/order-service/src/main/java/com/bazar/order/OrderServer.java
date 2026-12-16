@@ -3,15 +3,57 @@ package com.bazar.order;
 import static spark.Spark.*;
 import java.sql.SQLException;
 import java.io.IOException;
+import java.net.URI;
+import java.net.URISyntaxException;
 import java.net.http.HttpResponse;
 import com.google.gson.Gson;
+import java.util.Locale;
 import java.util.Map;
 
 public class OrderServer {
 
     private static final Gson GSON = new Gson();
-    public static void main(String[] args) {
 
+    private enum ReplicaRole { STANDALONE, PRIMARY, BACKUP }
+
+    private record ReplicaConfig(ReplicaRole role, URI peerUrl) {
+        static ReplicaConfig fromEnvironment() {
+            String roleName = System.getenv().getOrDefault("REPLICA_ROLE", "STANDALONE");
+            ReplicaRole role;
+            try {
+                role = ReplicaRole.valueOf(roleName.strip().toUpperCase(Locale.ROOT));
+            } catch (IllegalArgumentException e) {
+                throw new IllegalArgumentException("REPLICA_ROLE must be STANDALONE, PRIMARY or BACKUP");
+            }
+
+            String url = System.getenv("REPLICA_URL");
+            if (role == ReplicaRole.STANDALONE) {
+                return new ReplicaConfig(role, null);
+            }
+            if (url == null || url.isBlank()) {
+                throw new IllegalArgumentException("REPLICA_URL is required for " + role);
+            }
+
+            // A peer address is a base URL. Replication routes will supply the path.
+            URI peer;
+            try {
+                peer = new URI(url.strip());
+            } catch (URISyntaxException e) {
+                throw new IllegalArgumentException("Invalid REPLICA_URL syntax");
+            }
+            if (!("http".equalsIgnoreCase(peer.getScheme()) || "https".equalsIgnoreCase(peer.getScheme()))
+                    || peer.getHost() == null || peer.getUserInfo() != null
+                    || peer.getPort() == 0 || peer.getPort() > 65535 || peer.getAuthority().endsWith(":")
+                    || !("".equals(peer.getPath()) || "/".equals(peer.getPath()))
+                    || peer.getQuery() != null || peer.getFragment() != null) {
+                throw new IllegalArgumentException("REPLICA_URL must be an HTTP(S) base URL such as http://order-2:8092");
+            }
+            return new ReplicaConfig(role, peer);
+        }
+    }
+
+    public static void main(String[] args) {
+        ReplicaConfig replica = ReplicaConfig.fromEnvironment();
 
         try {
             OrderDatabase.initialize();
@@ -27,7 +69,7 @@ public class OrderServer {
 
         get("/health", (req, res) -> {
             res.type("application/json");
-            return "{\"status\":\"UP\",\"service\":\"order\"}";
+            return GSON.toJson(Map.of("status", "UP", "service", "order", "role", replica.role()));
         });
 
 
