@@ -6,58 +6,20 @@ A distributed online bookstore project for **Distributed and Operating Systems (
 
 Bazar.com started with four books in Lab 1 and now has seven across two topics, **Distributed Systems** and **Undergraduate School**. The services communicate through HTTP REST APIs.
 
-## Required Architecture
+## Lab 2 submission
 
-| Service | Responsibility |
-| --- | --- |
-| Frontend | Receives client requests and exposes search, info, and purchase operations |
-| Catalog | Stores book details (topic, price, quantity) and supports queries and updates |
-| Order | Processes purchases, consults the catalog, adjusts stock, and records orders |
+- [Design and run guide](docs/lab2/design.pdf)
+- [Captured output](docs/lab2/output.md)
+- [Performance measurements](docs/lab2/performance.md) and [raw timings](docs/lab2/timings.csv)
+- [API and tests](docs/lab2/testing.md)
 
-The three services must run independently in **three Linux Docker containers**, managed by **Docker Compose**. Services must be able to communicate via HTTP REST calls, and responses use JSON.
+The Java frontend alternates catalog reads on cache misses and alternates purchase entry points independently. The Order backup forwards purchases to its primary. The Catalog primary serializes stock and price changes. Each primary waits for its peer before returning success. Each backend uses its own SQLite volume.
 
-## Core Operations
+The in-memory frontend cache stores book details and topic lists. A catalog write evicts the book before the update. Requests arriving during an update bypass the cache and use the primary. The fixed catalog only changes prices and stock, so topic lists of IDs and titles stay valid.
 
-- `search(topic)` — list books matching a topic.
-- `info(item_number)` — retrieve information about a book.
-- `purchase(item_number)` — attempt to buy one copy, if available.
+## Lab 1 archive
 
-The catalog must support query-by-topic, query-by-item, and updates to price or stock. The order service must keep a persistent record of orders.
-
-## Lab Requirements
-
-- Support concurrent requests.
-- Persist catalog and order data on disk.
-- Use a lightweight implementation and a simple data store (e.g., CSV or SQLite).
-- Run and demonstrate the three services using Docker Compose.
-- Test requests and capture relevant output/logs.
-- Maintain meaningful Git history with multiple descriptive commits.
-- Submit source code, output samples, and a 2–3 page design report (in `docs/`).
-
-A GUI is **optional** according to the lab specification.
-
-
-## Project Status
-
-Bazar.com currently includes three Java backend services and a Next.js GUI.
-
-The backend supports book searches, book information retrieval, and purchase processing through HTTP REST APIs. The Catalog and Order services use SQLite databases for persistent storage.
-
-Catalog also supports direct stock increases, one-copy decrements, and price updates. See the [Catalog update API](docs/api-contract.md#4-catalog-updates), [isolated integration checks](docs/testing.md#catalog-update-integration-checks), and [lab design report](docs/lab-design.md).
-
-The Next.js GUI is integrated with the Java frontend service and supports searching for books, viewing book details, and purchasing available books.
-
-All four application components are containerized and can run together using Docker Compose. Named Docker volumes preserve Catalog and Order database files across container restarts and recreation.
-
-Manual end-to-end testing covered service communication, purchases, and inventory updates. Separate Docker checks verified last-copy concurrency and persistence across a restart. See [Concurrency and Purchase Testing](docs/testing.md).
-
-## Collaboration
-
-Work is coordinated through GitHub. We plan to use feature branches, clear commit messages, and pull requests for review before merging into `main`.
-
-## Source
-
-Course handout: *Lab 1 — Bazar.com: A Multi-tier Online Book Store*.
+See the [original design](docs/lab-design.md), [API contract](docs/api-contract.md), [output](docs/lab-output.md) and [tests](docs/testing.md) for the earlier single-replica implementation.
 
 ## Project Structure
 
@@ -88,6 +50,11 @@ The Next.js GUI is an optional presentation layer above the required frontend se
 - Docker Desktop with Docker Compose.
 - Java JDK 24 and Maven to package the backend services.
 - Node.js is not required on the host when running the GUI through Docker.
+- Python 3.10+ for setup, tests and benchmarks.
+
+### Configure the lab
+
+From the repository root run `python setup_lab.py` once (or `py setup_lab.py` on Windows). It writes a random shared token to the ignored local `.env` file. Keep this file private. Alternatively set `CATALOG_REPLICATION_TOKEN` in the shell. Compose requires a non-empty value. This setup assumes a trusted local Docker network.
 
 ### Build the Java Services
 
@@ -129,9 +96,7 @@ Docker Compose starts six containers for Lab 2. Each pair of replicas uses the s
 | Catalog 2 | 8093 | Independent catalog, internal port 8091 |
 | Order 2 | 8094 | Uses catalog-2 on internal port 8091 |
 
-In Phase 3, the frontend alternates search and info requests between both catalogs. Purchases go to the first order service. Stock and price changes go to the first catalog. The second catalog can return stale data after a write until replication is implemented. Compose does not copy existing Lab 1 data to new volumes automatically.
-
-To check routing, run `python tests/round_robin.py` with Python 3 while other clients are idle. It checks the frontend's `X-Backend` response header for sequential and concurrent reads and sends invalid book IDs to check write routing without changing data.
+Use the Java frontend on port 8090 for normal client calls. The internal Docker ports of the second replicas match the first pair. To compare caching modes set `CACHE_ENABLED=false` or `true` in the root `.env` and run `docker compose up -d` again. The default is enabled. See [the lab checks](docs/lab2/testing.md) for reproducible tests.
 
 Open [http://localhost:3000](http://localhost:3000) to access the application.
 
