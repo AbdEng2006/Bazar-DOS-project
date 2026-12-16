@@ -62,7 +62,13 @@ public class CatalogDatabase {
             (3, 'Xen and the Art of Surviving Undergraduate School',
                 'undergraduate school', 40, 3),
             (4, 'Cooking for the Impatient Undergrad',
-                'undergraduate school', 25, 2)
+                'undergraduate school', 25, 2),
+            (5, 'How to finish Project 3 on time',
+                'distributed systems', 30, 5),
+            (6, 'Why theory classes are so hard.',
+                'undergraduate school', 35, 4),
+            (7, 'Spring in the Pioneer Valley',
+                'undergraduate school', 20, 6)
         ON CONFLICT(id) DO NOTHING;
         """;
 

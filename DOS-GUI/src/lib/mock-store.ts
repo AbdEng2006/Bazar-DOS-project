@@ -1,12 +1,14 @@
 import type { BookInfo, Receipt, SearchHit } from "./books";
 
-// Edit these fixtures to change the starting catalog. The lab specifies the
-// titles, topics, and book 2's price and stock. Other prices and stocks are examples.
+// Keep these fixtures aligned with the initial rows in CatalogDatabase.
 const catalog = [
   { id: 1, title: "How to get a good grade in DOS in 40 minutes a day", topic: "distributed systems", price: 35, quantity: 4 },
   { id: 2, title: "RPCs for Noobs", topic: "distributed systems", price: 50, quantity: 5 },
   { id: 3, title: "Xen and the Art of Surviving Undergraduate School", topic: "undergraduate school", price: 40, quantity: 3 },
   { id: 4, title: "Cooking for the Impatient Undergrad", topic: "undergraduate school", price: 25, quantity: 2 },
+  { id: 5, title: "How to finish Project 3 on time", topic: "distributed systems", price: 30, quantity: 5 },
+  { id: 6, title: "Why theory classes are so hard.", topic: "undergraduate school", price: 35, quantity: 4 },
+  { id: 7, title: "Spring in the Pioneer Valley", topic: "undergraduate school", price: 20, quantity: 6 },
 ] as const;
 
 // Next can load each route as a separate module. Keep the simulated sales

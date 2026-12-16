@@ -1,10 +1,10 @@
-# Bazar.com — DOS Lab 1
+# Bazar.com — DOS Labs 1 and 2
 
 A distributed online bookstore project for **Distributed and Operating Systems (Fall 2026)**.
 
 ## Project Overview
 
-Bazar.com is a small bookstore that sells four books across two topics: **Distributed Systems** and **Undergraduate School**. The goal of this lab is to design, implement, deploy, and test a multi-tier application made of independent services communicating through HTTP REST APIs.
+Bazar.com started with four books in Lab 1 and now has seven across two topics, **Distributed Systems** and **Undergraduate School**. The services communicate through HTTP REST APIs.
 
 ## Required Architecture
 
