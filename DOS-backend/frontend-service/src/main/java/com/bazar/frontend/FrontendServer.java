@@ -75,7 +75,10 @@ public class FrontendServer {
                 String id = req.params(":id");
 
                 try {
-                    HttpResponse<String> orderResponse = OrderClient.purchase(id);
+                    String key = req.headers("Idempotency-Key");
+                    if (key == null) key = java.util.UUID.randomUUID().toString();
+                    res.header("Idempotency-Key", key);
+                    HttpResponse<String> orderResponse = OrderClient.purchase(id, key);
                     return forwardResponse(res, orderResponse);
                 } catch (IOException e) {
                     System.err.println("Order purchase request failed: " + e.getMessage());

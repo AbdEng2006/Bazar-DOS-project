@@ -37,6 +37,7 @@ services:
     image: bazar-order
     environment:
       CATALOG_URL: http://catalog:8091
+      REPLICATION_TOKEN: ${CATALOG_REPLICATION_TOKEN:-}
       ORDER_DB_PATH: /data/orders.db
       REPLICA_ROLE: PRIMARY
       REPLICA_URL: http://order-2:8092
@@ -54,6 +55,7 @@ services:
     restart: unless-stopped
     environment:
       CATALOG_URL: http://catalog:8091
+      REPLICATION_TOKEN: ${CATALOG_REPLICATION_TOKEN:-}
       ORDER_DB_PATH: /data/orders.db
       REPLICA_ROLE: BACKUP
       REPLICA_URL: http://order:8092
@@ -73,12 +75,14 @@ services:
       CATALOG_URL: http://catalog:8091
       CATALOG_SECONDARY_URL: http://catalog-2:8091
       ORDER_URL: http://order:8092
+      ORDER_SECONDARY_URL: http://order-2:8092
     ports:
       - "8090:8090"
     depends_on:
       - catalog
       - catalog-2
       - order
+      - order-2
     restart: unless-stopped
 
   gui:

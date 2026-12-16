@@ -37,7 +37,7 @@ public class CatalogClient {
      * @throws IOException if HTTP communication fails
      * @throws InterruptedException if the request is interrupted
      */
-    public static HttpResponse<String> decrementStock(int bookId)
+    public static HttpResponse<String> decrementStock(int bookId, String key)
             throws IOException, InterruptedException {
 
         HttpRequest request = HttpRequest.newBuilder()
@@ -47,6 +47,7 @@ public class CatalogClient {
                                 + bookId
                                 + "/decrement"
                 ))
+                .header("Idempotency-Key", key)
                 .timeout(Duration.ofSeconds(10))
                 .POST(HttpRequest.BodyPublishers.noBody())
                 .build();

@@ -1,4 +1,4 @@
-"""Run against the Phase 3 Compose stack with no other clients sending reads."""
+"""Run against the Compose stack with CACHE_ENABLED=false with no other clients sending reads."""
 
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
@@ -21,13 +21,13 @@ if __name__ == "__main__":
     replicas = {"catalog:8091", "catalog-2:8091"}
     reads = [request("/info/5")]
     # Invalid IDs exercise write routing without changing inventory or orders.
-    assert request("/purchase/0", "POST", 400) == "order:8092"
+    assert {request("/purchase/0", "POST", 400) for _ in range(2)} == {"order:8092", "order-2:8092"}
     assert request("/books/0/increment", "POST", 400) == "catalog:8091"
     assert request("/books/0/price", "PUT", 400) == "catalog:8091"
     reads.append(request("/info/5"))
     reads.extend(request("/search/distributed%20systems") for _ in range(2))
     assert set(reads) == replicas and reads[:2] == reads[2:], reads
-    print("Primary-only write routes OK. Sequential reads:", reads)
+    print("Order rotation and primary-only inventory writes OK. Sequential reads:", reads)
 
     with ThreadPoolExecutor(max_workers=8) as pool:
         counts = Counter(pool.map(request, ["/info/5"] * 40))

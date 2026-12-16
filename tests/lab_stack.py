@@ -42,6 +42,7 @@ class Stack:
             config.update(CATALOG_SECONDARY_URL="http://catalog-2:8091", ORDER_URL="http://order:8092",
                           ORDER_SECONDARY_URL="http://order-2:8092", CACHE_ENABLED=str(self.cache).lower())
         else:
+            config[kind.upper() + "_DB_PATH"] = "/tmp/check.db"
             backup = name.endswith("-2")
             peer = kind if backup else kind + "-2"
             config.update(REPLICA_ROLE="BACKUP" if backup else "PRIMARY", REPLICA_URL=f"http://{peer}:{port}")

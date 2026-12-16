@@ -5,7 +5,14 @@ import java.sql.SQLException;
 import java.io.IOException;
 import java.net.URI;
 import java.net.URISyntaxException;
-import java.net.http.HttpResponse;
+import java.net.http.*;
+import java.time.Duration;
+import java.util.UUID;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import spark.Request;
+import spark.Response;
+import com.bazar.order.OrderDatabase.Entry;
 import com.google.gson.Gson;
 import java.util.Locale;
 import java.util.Map;
@@ -74,138 +81,135 @@ public class OrderServer {
 
 
 
-        post("/purchase/:id", (req, res) -> {
-            res.type("application/json");
-
-            int bookId;
-
-            try {
-                bookId = Integer.parseInt(req.params(":id"));
-
-                if (bookId <= 0) {
-                    throw new NumberFormatException();
-                }
-            } catch (NumberFormatException e) {
-                res.status(400);
-                return GSON.toJson(Map.of(
-                        "code", "INVALID_BOOK_ID",
-                        "message", "Book ID must be a positive integer."
-                ));
-            }
-
-            try {
-                HttpResponse<String> catalogResponse =
-                        CatalogClient.decrementStock(bookId);
-
-                int catalogStatus = catalogResponse.statusCode();
-
-                if (catalogStatus == 404 || catalogStatus == 409) {
-                    res.status(catalogStatus);
-                    return catalogResponse.body();
-                }
-
-                if (catalogStatus != 200) {
-                    res.status(502);
-                    return GSON.toJson(Map.of(
-                            "code", "CATALOG_ERROR",
-                            "message", "Catalog could not process the purchase."
-                    ));
-                }
-
-                // Stock was successfully decremented in Catalog.
-                // Read the updated book details returned by Catalog.
-
-                // Catalog successfully decremented the stock.
-                // Validate its response before saving the order.
-                com.google.gson.JsonObject book;
-                String title;
-                int remainingQuantity;
-
-                try {
-                    book = GSON.fromJson(
-                            catalogResponse.body(),
-                            com.google.gson.JsonObject.class
-                    );
-
-                    if (book == null
-                            || !book.has("title")
-                            || !book.has("quantity")
-                            || book.get("title").isJsonNull()
-                            || book.get("quantity").isJsonNull()) {
-
-                        throw new IllegalStateException(
-                                "Catalog response is missing required fields."
-                        );
-                    }
-
-                    title = book.get("title").getAsString();
-                    remainingQuantity = book.get("quantity").getAsInt();
-
-                    if (title.isBlank() || remainingQuantity < 0) {
-                        throw new IllegalStateException(
-                                "Catalog returned invalid book data."
-                        );
-                    }
-
-                } catch (RuntimeException e) {
-                    System.err.println(
-                            "Invalid Catalog response: " + e.getMessage()
-                    );
-
-                    res.status(502);
-                    return GSON.toJson(Map.of(
-                            "code", "INVALID_CATALOG_RESPONSE",
-                            "message", "Catalog returned invalid book data."
-                    ));
-                }
-
-                // Save the order only after validating the response.
-                long orderId = OrderDatabase.saveOrder(bookId);
-                System.out.println("bought book " + title);
-
-                res.status(201);
-                return GSON.toJson(Map.of(
-                        "orderId", orderId,
-                        "title", title,
-                        "quantity", remainingQuantity
-                ));
-
-            } catch (IOException e) {
-                System.err.println(
-                        "Catalog communication failed: " + e.getMessage()
-                );
-
-                res.status(503);
-                return GSON.toJson(Map.of(
-                        "code", "CATALOG_UNAVAILABLE",
-                        "message", "Catalog Service is unavailable."
-                ));
-
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-
-                res.status(503);
-                return GSON.toJson(Map.of(
-                        "code", "REQUEST_INTERRUPTED",
-                        "message", "Purchase request was interrupted."
-                ));
-
-            } catch (SQLException e) {
-                System.err.println(
-                        "Order save failed: " + e.getMessage()
-                );
-
-                res.status(500);
-                return GSON.toJson(Map.of(
-                        "code", "ORDER_SAVE_FAILED",
-                        "message", "Could not save the order."
-                ));
-            }
-        });
-
-
-
+        var purchases = new OrderServer(replica);
+        post("/purchase/:id", purchases::purchase);
+        put("/internal/replicate/orders", purchases::receive);
         awaitInitialization();
-        System.out.println("OrderServer started successfully!");
+        if (replica.role() == ReplicaRole.PRIMARY) {
+            Executors.newSingleThreadScheduledExecutor().scheduleWithFixedDelay(
+                    purchases::recover, 0, 5, TimeUnit.SECONDS);
+        }
+    }
+
+    private final ReplicaConfig replica;
+    private final String token = System.getenv().getOrDefault("REPLICATION_TOKEN", "");
+    private final HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2)).build();
+    private boolean syncPending = true;
+
+    private OrderServer(ReplicaConfig replica) {
+        this.replica = replica;
+    }
+
+    private String receive(Request request, Response response) throws SQLException {
+        response.type("application/json");
+        if (replica.role() != ReplicaRole.BACKUP || token.isBlank()
+                || !token.equals(request.headers("X-Replication-Token"))) {
+            return error(response, 403, "FORBIDDEN");
+        }
+        try {
+            Entry entry = GSON.fromJson(request.body(), Entry.class);
+            if (entry == null || entry.orderId() <= 0 || entry.bookId() <= 0 || entry.createdAt() == null
+                    || (entry.key() != null && (entry.title() == null || entry.remaining() == null
+                    || entry.remaining() < 0))) return error(response, 400, "INVALID_ORDER");
+            return GSON.toJson(OrderDatabase.store(entry));
+        } catch (com.google.gson.JsonParseException e) {
+            return error(response, 400, "INVALID_ORDER");
+        } catch (SQLException e) {
+            return error(response, 409, "ORDER_CONFLICT");
+        }
+    }
+
+    private void replicate(Entry entry) throws IOException, InterruptedException {
+        var request = HttpRequest.newBuilder(replica.peerUrl().resolve("/internal/replicate/orders"))
+                .header("Content-Type", "application/json").header("X-Replication-Token", token)
+                .timeout(Duration.ofSeconds(3)).PUT(HttpRequest.BodyPublishers.ofString(GSON.toJson(entry))).build();
+        var reply = client.send(request, HttpResponse.BodyHandlers.ofString());
+        if (reply.statusCode() != 200 || !entry.equals(GSON.fromJson(reply.body(), Entry.class))) {
+            throw new IOException("Order replication not acknowledged");
+        }
+    }
+
+    private synchronized void recover() {
+        if (!syncPending) return;
+        try {
+            if (token.isBlank()) throw new IOException("Missing replication token");
+            for (Entry entry : OrderDatabase.history()) replicate(entry);
+            syncPending = false;
+        } catch (Exception e) {
+            System.err.println("Order sync pending: " + e.getMessage());
+        }
+    }
+
+    private String purchase(Request req, Response res) {
+        res.type("application/json");
+        int id;
+        try {
+            id = Integer.parseInt(req.params(":id"));
+            if (id <= 0) throw new NumberFormatException();
+        } catch (NumberFormatException e) {
+            return error(res, 400, "INVALID_BOOK_ID");
+        }
+        String key = req.headers("Idempotency-Key");
+        if (key == null) key = UUID.randomUUID().toString();
+        if (!key.matches("[a-zA-Z0-9._:-]{1,128}")) return error(res, 400, "INVALID_KEY");
+        res.header("Idempotency-Key", key);
+        try {
+            // Either replica can accept a purchase. Only the primary allocates order IDs.
+            if (replica.role() == ReplicaRole.BACKUP) {
+                var request = HttpRequest.newBuilder(replica.peerUrl().resolve("/purchase/" + id))
+                        .header("Idempotency-Key", key).timeout(Duration.ofSeconds(18))
+                        .POST(HttpRequest.BodyPublishers.noBody()).build();
+                var reply = client.send(request, HttpResponse.BodyHandlers.ofString());
+                res.status(reply.statusCode());
+                return reply.body();
+            }
+            return process(id, key, res);
+        } catch (Exception e) {
+            if (e instanceof InterruptedException) Thread.currentThread().interrupt();
+            System.err.println("Unconfirmed purchase: " + e.getMessage());
+            return error(res, 503, "ORDER_UNCONFIRMED");
+        }
+    }
+
+    private synchronized String process(int id, String key, Response res) throws Exception {
+        boolean primary = replica.role() == ReplicaRole.PRIMARY;
+        if (primary) {
+            recover();
+            if (syncPending) return error(res, 503, "SYNC_PENDING");
+            var health = HttpRequest.newBuilder(replica.peerUrl().resolve("/health"))
+                    .timeout(Duration.ofSeconds(2)).GET().build();
+            var peer = client.send(health, HttpResponse.BodyHandlers.ofString());
+            if (peer.statusCode() != 200 || !peer.body().contains("BACKUP")) {
+                return error(res, 503, "BACKUP_UNAVAILABLE");
+            }
+        }
+        if (!OrderDatabase.reserve(key, id)) return error(res, 409, "KEY_CONFLICT");
+        Entry order = OrderDatabase.lookup(key);
+        if (order == null) {
+            var debit = CatalogClient.decrementStock(id, key);
+            if (debit.statusCode() == 404 || debit.statusCode() == 409) {
+                OrderDatabase.cancel(key);
+                res.status(debit.statusCode());
+                return debit.body();
+            }
+            if (debit.statusCode() != 200) return error(res, 503, "CATALOG_UNCONFIRMED");
+            var book = GSON.fromJson(debit.body(), com.google.gson.JsonObject.class);
+            String title = book.get("title").getAsString();
+            int remaining = book.get("quantity").getAsInt();
+            if (title.isBlank() || remaining < 0) return error(res, 502, "INVALID_CATALOG_RESPONSE");
+            order = OrderDatabase.store(new Entry(0, id, null, key, title, remaining));
+        }
+        if (primary) {
+            syncPending = true;
+            replicate(order);
+            syncPending = false;
+        }
+        res.status(201);
+        return GSON.toJson(Map.of("orderId", order.orderId(), "title", order.title(), "quantity", order.remaining()));
+    }
+
+    private static String error(Response res, int status, String code) {
+        res.status(status);
+        return GSON.toJson(Map.of("code", code, "message", code.replace('_', ' ')));
     }
 }
