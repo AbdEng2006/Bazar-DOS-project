@@ -2,6 +2,8 @@ package com.bazar.catalog;
 import java.math.BigDecimal;
 import java.net.URI;
 import java.net.URISyntaxException;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.sql.SQLException;
 import static spark.Spark.*;
 import com.google.gson.Gson;
@@ -15,6 +17,7 @@ import java.util.Map;
 import java.util.Optional;
 import spark.Request;
 import spark.Response;
+import spark.Route;
 
 /**
  * Runs the catalog HTTP service on port 8091.
@@ -170,7 +173,7 @@ public class CatalogServer {
 
 
 
-        post("/books/:id/decrement", (req, res) -> {
+        post("/books/:id/decrement", directWrite(replica.role(), (req, res) -> {
             res.type("application/json");
 
             int id;
@@ -230,12 +233,68 @@ public class CatalogServer {
                         "message", "Could not update book stock."
                 ));
             }
-        });
-        post("/books/:id/increment", CatalogServer::increment);
-        put("/books/:id/price", CatalogServer::updatePrice);
+        }));
+        post("/books/:id/increment", directWrite(replica.role(), CatalogServer::increment));
+        put("/books/:id/price", directWrite(replica.role(), CatalogServer::updatePrice));
+        String token = System.getenv("REPLICATION_TOKEN");
+        put("/internal/replicate/books/:id", (req, res) ->
+                replicateBook(req, res, replica.role(), token));
 
         awaitInitialization();
         System.out.println("CatalogServer started successfully!");
+    }
+
+    // Choose the handler at startup. A backup never runs ordinary write handlers.
+    private static Route directWrite(ReplicaRole role, Route handler) {
+        if (role != ReplicaRole.BACKUP) {
+            return handler;
+        }
+        return (req, res) -> {
+            res.type("application/json");
+            return error(res, 403, "BACKUP_READ_ONLY", "Send catalog writes to the primary.");
+        };
+    }
+
+    private static String replicateBook(Request request, Response response, ReplicaRole role, String token) {
+        response.type("application/json");
+        if (role != ReplicaRole.BACKUP) {
+            return error(response, 403, "NOT_BACKUP", "Only a backup can receive snapshots.");
+        }
+        if (token == null || token.isBlank()) {
+            return error(response, 503, "REPLICATION_DISABLED", "Replication token is not configured.");
+        }
+        String supplied = request.headers("X-Replication-Token");
+        if (supplied == null || !MessageDigest.isEqual(token.getBytes(StandardCharsets.UTF_8),
+                supplied.getBytes(StandardCharsets.UTF_8))) {
+            return error(response, 403, "FORBIDDEN", "Invalid replication credentials.");
+        }
+        int id = updateBookId(request);
+        if (id == 0) {
+            return error(response, 400, "INVALID_BOOK_ID", "Book ID must be a positive integer.");
+        }
+
+        try {
+            JsonElement payload = REQUEST_JSON.fromJson(request.body(), JsonElement.class);
+            double price = readPrice(payload);
+            int quantity = numericField(payload, "quantity").intValueExact();
+            long version = numericField(payload, "version").longValueExact();
+            var status = CatalogDatabase.applyReplicatedUpdate(id, price, quantity, version);
+            return switch (status) {
+                case APPLIED, DUPLICATE -> {
+                    response.status(200);
+                    yield GSON.toJson(Map.of("status", status, "id", id, "version", version));
+                }
+                case STALE -> error(response, 409, "STALE", "Backup already has a newer version.");
+                case CONFLICT -> error(response, 409, "CONFLICT", "Different data for the same version.");
+                case BOOK_NOT_FOUND -> error(response, 404, "BOOK_NOT_FOUND", "Book not found.");
+            };
+        } catch (IllegalArgumentException | ArithmeticException | JsonParseException e) {
+            return error(response, 400, "INVALID_SNAPSHOT",
+                    "Expected a non-negative price, non-negative integer quantity and positive integer version.");
+        } catch (SQLException e) {
+            System.err.println("Catalog replication failed: " + e.getMessage());
+            return error(response, 500, "INTERNAL_ERROR", "Could not apply book snapshot.");
+        }
     }
 
     private static String increment(Request request, Response response) {
@@ -247,7 +306,7 @@ public class CatalogServer {
 
         int quantity;
         try {
-            quantity = numericField(request, "quantity").intValueExact();
+            quantity = numericField(REQUEST_JSON.fromJson(request.body(), JsonElement.class), "quantity").intValueExact();
             if (quantity <= 0) {
                 throw new IllegalArgumentException();
             }
@@ -283,12 +342,7 @@ public class CatalogServer {
 
         double price;
         try {
-            BigDecimal value = numericField(request, "price");
-            price = value.doubleValue();
-            if (value.signum() < 0 || !Double.isFinite(price)
-                    || (price == 0 && value.signum() != 0)) {
-                throw new IllegalArgumentException();
-            }
+            price = readPrice(REQUEST_JSON.fromJson(request.body(), JsonElement.class));
         } catch (IllegalArgumentException | JsonParseException e) {
             return error(response, 400, "INVALID_PRICE",
                     "Price must be a non-negative number representable by the catalog.");
@@ -314,8 +368,16 @@ public class CatalogServer {
         }
     }
 
-    private static BigDecimal numericField(Request request, String name) {
-        JsonElement payload = REQUEST_JSON.fromJson(request.body(), JsonElement.class);
+    private static double readPrice(JsonElement payload) {
+        BigDecimal value = numericField(payload, "price");
+        double price = value.doubleValue();
+        if (value.signum() < 0 || !Double.isFinite(price) || (price == 0 && value.signum() != 0)) {
+            throw new IllegalArgumentException();
+        }
+        return price;
+    }
+
+    private static BigDecimal numericField(JsonElement payload, String name) {
         JsonElement field = payload != null && payload.isJsonObject()
                 ? payload.getAsJsonObject().get(name)
                 : null;

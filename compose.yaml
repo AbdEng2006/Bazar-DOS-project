@@ -8,6 +8,7 @@ services:
       CATALOG_DB_PATH: /data/catalog.db
       REPLICA_ROLE: PRIMARY
       REPLICA_URL: http://catalog-2:8091
+      REPLICATION_TOKEN: ${CATALOG_REPLICATION_TOKEN:-}
     volumes:
       - catalog-data:/data
     ports:
@@ -22,6 +23,7 @@ services:
       CATALOG_DB_PATH: /data/catalog.db
       REPLICA_ROLE: BACKUP
       REPLICA_URL: http://catalog:8091
+      REPLICATION_TOKEN: ${CATALOG_REPLICATION_TOKEN:-}
     depends_on:
       - catalog
     volumes:
