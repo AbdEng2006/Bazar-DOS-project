@@ -1,17 +1,8 @@
 """Regression tests for a modified Lab 1 database and replacement of a running backup."""
 import sqlite3
-import time
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from lab_stack import Stack, docker
-
-
-def await_snapshot(s):
-    for _ in range(100):
-        if s.call("catalog-2", "/health")[1]["ready"]:
-            return
-        time.sleep(.3)
-    raise AssertionError("Backup never became ready")
+from lab_stack import Stack, docker, await_snapshot
 
 
 def verify_debits(s, tmp):

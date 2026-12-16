@@ -1,5 +1,5 @@
 """Exercise the complete five-server stack without touching persistent Compose volumes."""
-from lab_stack import Stack, docker
+from lab_stack import Stack, docker, await_snapshot
 from purchases import purchases, verify_orders
 
 
@@ -27,7 +27,12 @@ def verify_cache(stack):
     assert read("/info/5", "MISS")["quantity"] == 6
     read("/info/5", "HIT")
     path = "/search/distributed%20systems"
-    assert read(path, "MISS") == read(path, "HIT")
+    topics = read(path, "MISS")
+    assert topics == read(path, "HIT")
+    status, error, _ = stack.call("frontend", "/info/topic:distributed%20systems")
+    assert status == 400 and "INVALID_BOOK_ID" in str(error), (status, error)
+    assert read(path, "HIT") == topics
+    print("PASS invalid book ID cannot hit a cached search")
     assert stack.call("frontend", "/internal/cache/5/begin", "POST")[0] == 403
     assert stack.call("catalog-2", "/books/5/decrement", "POST")[0] == 403
     for name in ("catalog", "catalog-2"):
@@ -53,6 +58,7 @@ if __name__ == "__main__":
         assert stack.call("catalog", "/info/5")[1]["quantity"] == 6
         print("PASS offline backup refuses new inventory change")
         stack.restart_stopped("catalog-2")
+        await_snapshot(stack)
         result = stack.call("frontend", "/books/5/increment", "POST", {"quantity": 1})
         assert result[0] == 200 and result[1]["quantity"] == 7, result
         assert stack.call("catalog-2", "/info/5")[1] == result[1]

@@ -90,6 +90,14 @@ class Stack:
             self.ready(name)
 
 
+def await_snapshot(s):
+    for _ in range(180):
+        if s.call("catalog-2", "/health")[1]["ready"]:
+            return
+        time.sleep(.3)
+    raise AssertionError("Backup never became ready. Inspect catalog synchronization logs.")
+
+
 def catalog_checks(stack):
     call = stack.call
     for op, method, body in [("price", "PUT", {"price": 14.5}), ("increment", "POST", {"quantity": 3}),

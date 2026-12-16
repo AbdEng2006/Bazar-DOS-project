@@ -15,15 +15,16 @@ final class BookCache {
     private long generation;
 
     synchronized void invalidate(String id, String phase) {
+        String key = "book:" + id;
         if ("reset".equals(phase)) {
             entries.clear();
             writing.clear();
         } else {
-            entries.remove(id);
+            entries.remove(key);
         }
         generation++;
-        if ("begin".equals(phase)) writing.add(id);
-        if ("end".equals(phase)) writing.remove(id);
+        if ("begin".equals(phase)) writing.add(key);
+        if ("end".equals(phase)) writing.remove(key);
     }
 
     private synchronized void remember(String key, String body) {
@@ -33,12 +34,16 @@ final class BookCache {
 
     String read(String value, boolean search, Response res) throws IOException, InterruptedException {
         // Search returns only IDs and titles. Stock and price writes cannot change those lists.
-        String key = search ? "topic:" + value : value;
+        String key = "topic:" + value;
         if (!search) {
             try {
-                key = Integer.toString(Integer.parseInt(value));
+                key = "book:" + Integer.parseInt(value);
             } catch (NumberFormatException ignored) {
-                // The catalog supplies the standard error body for malformed IDs.
+                // Forward invalid IDs without consulting or populating either cache.
+                var invalid = CatalogClient.info(value, true);
+                res.status(invalid.statusCode());
+                res.header("X-Cache", "BYPASS");
+                return invalid.body();
             }
         }
         long started;
