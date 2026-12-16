@@ -118,7 +118,7 @@ From the repository root, run:
 docker compose up --build -d
 ```
 
-Docker Compose builds and starts four containers:
+Docker Compose starts six containers for Lab 2. Each pair of replicas uses the same image.
 
 | Component | Port | Description |
 | --- | --- | --- |
@@ -126,6 +126,8 @@ Docker Compose builds and starts four containers:
 | Frontend Service | 8090 | Routes API requests |
 | Catalog Service | 8091 | Book catalog and inventory |
 | Order Service | 8092 | Purchase processing |
+| Catalog 2 | 8093 | Independent catalog, internal port 8091 |
+| Order 2 | 8094 | Uses catalog-2 on internal port 8091 |
 
 Open [http://localhost:3000](http://localhost:3000) to access the application.
 
@@ -133,6 +135,9 @@ Open [http://localhost:3000](http://localhost:3000) to access the application.
 
 ```powershell
 docker compose ps
+foreach ($port in 8090..8094) {
+    Invoke-RestMethod "http://localhost:$port/health"
+}
 ```
 
 ### View Logs
@@ -153,6 +158,8 @@ The Catalog and Order services use SQLite databases stored in named Docker volum
 
 - `bazar-catalog-db-data` stores Catalog's `/data/catalog.db`.
 - `bazar-order-data` stores Order's `/data/orders.db`.
+- `bazar-catalog-2-data` stores the second catalog's `/data/catalog.db`.
+- `bazar-order-2-data` stores the second order service's `/data/orders.db`.
 
 Docker Compose creates these volumes automatically when needed. Existing volumes with the same names are reused.
 

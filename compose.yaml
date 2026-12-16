@@ -12,6 +12,19 @@ services:
       - "8091:8091"
     restart: unless-stopped
 
+  catalog-2:
+    image: bazar-catalog
+    pull_policy: never
+    restart: unless-stopped
+    environment:
+      CATALOG_DB_PATH: /data/catalog.db
+    depends_on:
+      - catalog
+    volumes:
+      - catalog-2-data:/data
+    ports:
+      - "8093:8091"
+
   order:
     build:
       context: ./DOS-backend/order-service
@@ -26,6 +39,21 @@ services:
     depends_on:
       - catalog
     restart: unless-stopped
+
+  order-2:
+    image: bazar-order
+    pull_policy: never
+    restart: unless-stopped
+    environment:
+      CATALOG_URL: http://catalog-2:8091
+      ORDER_DB_PATH: /data/orders.db
+    depends_on:
+      - catalog-2
+      - order
+    volumes:
+      - order-2-data:/data
+    ports:
+      - "8094:8092"
 
   frontend-service:
     build:
@@ -59,3 +87,9 @@ volumes:
 
   order-data:
     name: bazar-order-data
+
+  catalog-2-data:
+    name: bazar-catalog-2-data
+
+  order-2-data:
+    name: bazar-order-2-data
