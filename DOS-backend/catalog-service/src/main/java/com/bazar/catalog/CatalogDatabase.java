@@ -37,9 +37,9 @@ public class CatalogDatabase {
     /**
      * Creates the books table if needed and inserts missing initial books.
      * Existing book IDs are skipped, preserving their current prices and stock.
-     * This method does not migrate an existing table to a different schema.
+     * Older catalogs gain a per-book version without resetting existing rows.
      *
-     * @throws SQLException if table creation or initial data insertion fails
+     * @throws SQLException if table creation, migration or initial data insertion fails
      */
     public static void initialize() throws SQLException {
         String sql = """
@@ -48,7 +48,8 @@ public class CatalogDatabase {
                 title TEXT NOT NULL,
                 topic TEXT NOT NULL,
                 price REAL NOT NULL CHECK (price >= 0),
-                quantity INTEGER NOT NULL CHECK (quantity >= 0)
+                quantity INTEGER NOT NULL CHECK (quantity >= 0),
+                version INTEGER NOT NULL DEFAULT 1 CHECK (version >= 1)
             );
             """;
 
@@ -76,9 +77,31 @@ public class CatalogDatabase {
 
         try (Connection connection = getConnection();
              Statement statement = connection.createStatement()) {
-            statement.executeUpdate(sql);
-            statement.executeUpdate(seedSql);
+            connection.setAutoCommit(false);
+            try {
+                statement.executeUpdate(sql);
+                ensureVersionColumn(statement);
+                statement.executeUpdate(seedSql);
+                connection.commit();
+            } catch (SQLException e) {
+                connection.rollback();
+                throw e;
+            }
         }
+    }
+
+    // CREATE TABLE IF NOT EXISTS leaves the schema of existing catalogs unchanged.
+    private static void ensureVersionColumn(Statement statement) throws SQLException {
+        try (ResultSet columns = statement.executeQuery("PRAGMA table_info(books)")) {
+            while (columns.next()) {
+                if ("version".equalsIgnoreCase(columns.getString("name"))) {
+                    return;
+                }
+            }
+        }
+        statement.executeUpdate("""
+                ALTER TABLE books ADD COLUMN version INTEGER NOT NULL DEFAULT 1 CHECK (version >= 1)
+                """);
     }
 
     /**
@@ -155,6 +178,69 @@ public class CatalogDatabase {
         }
     }
 
+
+    enum ReplicationStatus { APPLIED, DUPLICATE, STALE, CONFLICT, BOOK_NOT_FOUND }
+
+    /**
+     * Applies a full snapshot of the mutable fields of one book on the backup.
+     * Version gaps are safe because the snapshot includes both price and stock.
+     */
+    static ReplicationStatus applyReplicatedUpdate(int id, double price, int quantity, long version)
+            throws SQLException {
+        if (id <= 0 || version <= 0 || quantity < 0 || !Double.isFinite(price) || price < 0) {
+            throw new IllegalArgumentException("Invalid book ID, version, quantity or price.");
+        }
+
+        // Compare and write in one statement so a delayed request cannot overwrite a newer one.
+        String sql = """
+                UPDATE books SET price = ?, quantity = ?, version = ?
+                WHERE id = ? AND version < ?
+                """;
+        try (Connection connection = getConnection()) {
+            connection.setAutoCommit(false);
+            try {
+                int changed;
+                try (PreparedStatement update = connection.prepareStatement(sql)) {
+                    update.setDouble(1, price);
+                    update.setInt(2, quantity);
+                    update.setLong(3, version);
+                    update.setInt(4, id);
+                    update.setLong(5, version);
+                    changed = update.executeUpdate();
+                }
+                ReplicationStatus status = changed == 1 ? ReplicationStatus.APPLIED
+                        : classifySkippedUpdate(connection, id, price, quantity, version);
+                connection.commit();
+                return status;
+            } catch (SQLException | RuntimeException e) {
+                try {
+                    connection.rollback();
+                } catch (SQLException rollbackError) {
+                    e.addSuppressed(rollbackError);
+                }
+                throw e;
+            }
+        }
+    }
+
+    // Inspect the row in the same transaction as the guarded UPDATE.
+    private static ReplicationStatus classifySkippedUpdate(Connection connection, int id,
+            double price, int quantity, long version) throws SQLException {
+        String sql = "SELECT price, quantity, version FROM books WHERE id = ?";
+        try (PreparedStatement query = connection.prepareStatement(sql)) {
+            query.setInt(1, id);
+            try (ResultSet row = query.executeQuery()) {
+                if (!row.next()) {
+                    return ReplicationStatus.BOOK_NOT_FOUND;
+                }
+                if (row.getLong("version") > version) {
+                    return ReplicationStatus.STALE;
+                }
+                return row.getDouble("price") == price && row.getInt("quantity") == quantity
+                        ? ReplicationStatus.DUPLICATE : ReplicationStatus.CONFLICT;
+            }
+        }
+    }
 
     static Optional<BookInfo> increment(int id, int quantity) throws SQLException {
         if (quantity <= 0) {
