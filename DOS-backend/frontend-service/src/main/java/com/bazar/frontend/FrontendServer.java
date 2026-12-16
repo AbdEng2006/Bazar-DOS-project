@@ -19,14 +19,30 @@ public class FrontendServer {
                 return "{\"status\":\"UP\",\"service\":\"frontend\"}";
             });
 
+            var cache = new BookCache();
+            String token = System.getenv().getOrDefault("REPLICATION_TOKEN", "");
+            post("/internal/cache/:id/:phase", (req, res) -> {
+                res.type("application/json");
+                if (token.isBlank() || !token.equals(req.headers("X-Replication-Token"))) {
+                    res.status(403);
+                    return "{\"code\":\"FORBIDDEN\"}";
+                }
+                String phase = req.params(":phase");
+                if (!java.util.Set.of("begin", "end", "evict").contains(phase)) {
+                    res.status(400);
+                    return "{\"code\":\"INVALID_PHASE\"}";
+                }
+                cache.invalidate(req.params(":id"), phase);
+                return "{\"status\":\"OK\"}";
+            });
+
             get("/search/:topic", (req, res) -> {
                 res.type("application/json");
 
                 String topic = req.params(":topic");
 
                 try {
-                    HttpResponse<String> catalogResponse = CatalogClient.search(topic);
-                    return forwardResponse(res, catalogResponse);
+                    return cache.read(topic, true, res);
                 } catch (IOException e) {
                     System.err.println("Catalog search request failed: " + e.getMessage());
 
@@ -50,8 +66,7 @@ public class FrontendServer {
                 String id = req.params(":id");
 
                 try {
-                    HttpResponse<String> catalogResponse = CatalogClient.info(id);
-                    return forwardResponse(res, catalogResponse);
+                    return cache.read(id, false, res);
                 } catch (IOException e) {
                     System.err.println("Catalog info request failed: " + e.getMessage());
 
@@ -113,6 +128,8 @@ public class FrontendServer {
         response.header("X-Backend", upstream.uri().getAuthority());
         System.out.printf("%s %s -> %s HTTP %d%n", upstream.request().method(),
                 upstream.uri().getRawPath(), upstream.uri().getAuthority(), upstream.statusCode());
+        upstream.headers().firstValue("X-Invalidation-Us")
+                .ifPresent(value -> response.header("X-Invalidation-Us", value));
         response.status(upstream.statusCode());
         return upstream.body();
     }

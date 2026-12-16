@@ -284,6 +284,8 @@ public class CatalogServer {
             double price = readPrice(payload);
             int quantity = numericField(payload, "quantity").intValueExact();
             long version = numericField(payload, "version").longValueExact();
+            if (quantity < 0 || version < 1) throw new IllegalArgumentException();
+            CatalogReplication.invalidate(id, "evict");
             var status = CatalogDatabase.applyReplicatedUpdate(id, price, quantity, version);
             return switch (status) {
                 case APPLIED, DUPLICATE -> {
@@ -300,6 +302,9 @@ public class CatalogServer {
         } catch (SQLException e) {
             System.err.println("Catalog replication failed: " + e.getMessage());
             return error(response, 500, "INTERNAL_ERROR", "Could not apply book snapshot.");
+        } catch (java.io.IOException | InterruptedException e) {
+            if (e instanceof InterruptedException) Thread.currentThread().interrupt();
+            return error(response, 503, "CACHE_UNAVAILABLE", "Could not invalidate cached data.");
         }
     }
 

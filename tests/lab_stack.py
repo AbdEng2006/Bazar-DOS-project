@@ -43,6 +43,8 @@ class Stack:
                           ORDER_SECONDARY_URL="http://order-2:8092", CACHE_ENABLED=str(self.cache).lower())
         else:
             config[kind.upper() + "_DB_PATH"] = "/tmp/check.db"
+            if kind == "catalog" and "frontend" in self.ids:
+                config.update(FRONTEND_URL="http://frontend:8090", CACHE_ENABLED=str(self.cache).lower())
             backup = name.endswith("-2")
             peer = kind if backup else kind + "-2"
             config.update(REPLICA_ROLE="BACKUP" if backup else "PRIMARY", REPLICA_URL=f"http://{peer}:{port}")

@@ -69,14 +69,14 @@ public class CatalogClient {
      * @throws IOException if HTTP communication fails
      * @throws InterruptedException if the request is interrupted
      */
-    public static HttpResponse<String> info(String id)
+    public static HttpResponse<String> info(String id, boolean primaryOnly)
             throws IOException, InterruptedException {
 
         String encodedId = URLEncoder.encode(id, StandardCharsets.UTF_8)
                 .replace("+", "%20");
 
         HttpRequest request = HttpRequest.newBuilder()
-                .uri(URI.create(nextReadUrl() + "/info/" + encodedId))
+                .uri(URI.create((primaryOnly ? PRIMARY_URL : nextReadUrl()) + "/info/" + encodedId))
                 .timeout(Duration.ofSeconds(10))
                 .GET()
                 .build();

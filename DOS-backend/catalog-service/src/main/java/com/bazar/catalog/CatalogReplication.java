@@ -4,7 +4,8 @@ import com.google.gson.Gson;
 import java.io.IOException;
 import java.net.URI;
 import java.net.http.*;
-import java.sql.SQLException;
+import java.util.HashSet;
+import java.util.Set;
 import java.time.Duration;
 import java.util.concurrent.*;
 import spark.Route;
@@ -16,6 +17,23 @@ final class CatalogReplication {
     private final HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2)).build();
     private final Gson gson = new Gson();
     private boolean needsSync = true;
+    private final Set<Integer> pending = new HashSet<>();
+    private static final String FRONTEND = System.getenv("FRONTEND_URL");
+    private static final boolean CACHE = Boolean.parseBoolean(System.getenv("CACHE_ENABLED"));
+    private static final HttpClient PUSH = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2)).build();
+
+    static long invalidate(int id, String phase) throws IOException, InterruptedException {
+        if (!CACHE) return 0;
+        if (FRONTEND == null) throw new IOException("Missing FRONTEND_URL");
+        long start = System.nanoTime();
+        var request = HttpRequest.newBuilder(URI.create(FRONTEND + "/internal/cache/" + id + "/" + phase))
+                .header("X-Replication-Token", System.getenv("REPLICATION_TOKEN"))
+                .timeout(Duration.ofSeconds(3)).POST(HttpRequest.BodyPublishers.noBody()).build();
+        if (PUSH.send(request, HttpResponse.BodyHandlers.discarding()).statusCode() != 200) {
+            throw new IOException("Frontend invalidation not acknowledged");
+        }
+        return (System.nanoTime() - start) / 1000;
+    }
 
     CatalogReplication(URI peer, String token) {
         this.peer = peer;
@@ -39,7 +57,10 @@ final class CatalogReplication {
         if (token == null || token.isBlank()) throw new IOException("Missing replication token");
         for (var book : CatalogDatabase.snapshots(0)) {
             replicate(book);
+            invalidate(book.id(), "end");
         }
+        for (int id : pending) invalidate(id, "end");
+        pending.clear();
         needsSync = false;
     }
 
@@ -66,10 +87,16 @@ final class CatalogReplication {
             if (health.statusCode() != 200 || !health.body().contains("BACKUP")) {
                 throw new IOException("Catalog backup is unavailable");
             }
+            pending.add(id);
+            long micros = invalidate(id, "begin");
             Object response = handler.handle(req, res);
             if (res.status() == 200) {
                 for (var book : CatalogDatabase.snapshots(id)) replicate(book);
             }
+            // Reads in the write window bypass the cache and go to the primary.
+            invalidate(id, "end");
+            pending.remove(id);
+            res.header("X-Invalidation-Us", Long.toString(micros));
             return response;
         } catch (Exception e) {
             needsSync = true;
