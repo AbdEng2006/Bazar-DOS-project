@@ -44,17 +44,23 @@ final class CatalogReplication {
         return client.send(builder.timeout(Duration.ofSeconds(3)).build(), HttpResponse.BodyHandlers.ofString());
     }
 
-    private void replicate(CatalogDatabase.Snapshot book) throws IOException, InterruptedException {
+    private void replicate(CatalogDatabase.Snapshot book, String key) throws Exception {
+        var payload = gson.toJsonTree(book).getAsJsonObject();
+        if (key != null) {
+            var results = CatalogDatabase.receipts(key);
+            if (results.size() != 1) throw new IOException("Missing debit receipt");
+            payload.add("debit", gson.toJsonTree(results.getFirst()));
+        }
         var reply = send(HttpRequest.newBuilder(peer.resolve("/internal/replicate/books/" + book.id()))
                 .header("X-Replication-Token", token).header("Content-Type", "application/json")
-                .PUT(HttpRequest.BodyPublishers.ofString(gson.toJson(book))));
+                .PUT(HttpRequest.BodyPublishers.ofString(gson.toJson(payload))));
         if (reply.statusCode() != 200) {
             throw new IOException("Book " + book.id() + " replication HTTP " + reply.statusCode());
         }
     }
 
     record Health(String role, boolean ready) {}
-    record Bootstrap(java.util.List<CatalogDatabase.Seed> books) {}
+    record Bootstrap(java.util.List<CatalogDatabase.Seed> books, java.util.List<CatalogDatabase.Debit> receipts) {}
 
     private boolean ready() throws IOException, InterruptedException {
         var response = send(HttpRequest.newBuilder(peer.resolve("/health")).GET());
@@ -67,7 +73,7 @@ final class CatalogReplication {
 
     private void synchronizeAll() throws Exception {
         if (token == null || token.isBlank()) throw new IOException("Missing replication token");
-        var snapshot = new Bootstrap(CatalogDatabase.exportBooks());
+        var snapshot = new Bootstrap(CatalogDatabase.exportBooks(), CatalogDatabase.receipts(null));
         var reply = send(HttpRequest.newBuilder(peer.resolve("/internal/replicate/bootstrap"))
                 .header("X-Replication-Token", token).header("Content-Type", "application/json")
                 .PUT(HttpRequest.BodyPublishers.ofString(gson.toJson(snapshot))));
@@ -99,7 +105,8 @@ final class CatalogReplication {
             long micros = invalidate(id, "begin");
             Object response = handler.handle(req, res);
             if (res.status() == 200) {
-                for (var book : CatalogDatabase.snapshots(id)) replicate(book);
+                String key = req.pathInfo().endsWith("/decrement") ? req.headers("Idempotency-Key") : null;
+                for (var book : CatalogDatabase.snapshots(id)) replicate(book, key);
             }
             // Reads in the write window bypass the cache and go to the primary.
             invalidate(id, "end");

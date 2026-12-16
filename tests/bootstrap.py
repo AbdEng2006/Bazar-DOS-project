@@ -14,6 +14,19 @@ def await_snapshot(s):
     raise AssertionError("Backup never became ready")
 
 
+def verify_debits(s, tmp):
+    results = []
+    for name in ("catalog", "catalog-2"):
+        file = Path(tmp) / (name + "-copy.db")
+        docker("cp", s.ids[name] + ":/tmp/check.db", str(file))
+        db = sqlite3.connect(file)
+        results.append(db.execute("SELECT * FROM purchase_results ORDER BY request_id").fetchall())
+        db.close()
+    assert results[0] == results[1] and len(results[0]) == 1, results
+    assert results[0][0][:2] == ("recover-1", 1)
+    print("PASS identical debit receipt on both catalogs")
+
+
 def check():
     with Stack() as s, TemporaryDirectory() as tmp:
         s.start("frontend")
@@ -50,6 +63,7 @@ def check():
         # Force another replacement while the primary stays up. No write may be needed to trigger repair.
         assert s.call("catalog", "/books/1/decrement", "POST",
                       headers={"Idempotency-Key": "recover-1"})[0] == 200
+        verify_debits(s, tmp)
         docker("rm", "-f", s.ids["catalog-2"])
         s.start("catalog-2")
         s.ready("catalog-2")
@@ -59,6 +73,9 @@ def check():
             if book_id == 4:
                 assert result[1]["quantity"] == 0, result
         await_snapshot(s)
+        verify_debits(s, tmp)
+        replay = s.call("catalog", "/books/1/decrement", "POST", headers={"Idempotency-Key": "recover-1"})
+        assert replay[0] == 200 and replay[1]["quantity"] == 3
         for i in range(1, 8):
             assert s.call("catalog", f"/info/{i}")[:2] == s.call("catalog-2", f"/info/{i}")[:2]
         assert s.call("frontend", "/info/4")[1]["quantity"] == 0

@@ -68,7 +68,7 @@ def catalog(role, token=TOKEN):
                     db.row_factory = sqlite3.Row
                     books = [dict(row) for row in db.execute("SELECT * FROM books")]
                     db.close()
-                status, result = call(port, "PUT", "/internal/replicate/bootstrap", {"books": books})
+                status, result = call(port, "PUT", "/internal/replicate/bootstrap", {"books": books, "receipts": []})
                 assert status == 200, result
         yield port
     finally:

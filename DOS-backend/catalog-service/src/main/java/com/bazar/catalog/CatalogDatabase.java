@@ -201,6 +201,47 @@ public class CatalogDatabase {
         return books;
     }
 
+    record Debit(String key, int bookId, String title, double price, int quantity) {}
+
+    static List<Debit> receipts(String key) throws SQLException {
+        var result = new ArrayList<Debit>();
+        try (var db = getConnection();
+             var query = db.prepareStatement(key == null ? "SELECT * FROM purchase_results"
+                     : "SELECT * FROM purchase_results WHERE request_id=?")) {
+            if (key != null) query.setString(1, key);
+            try (var rows = query.executeQuery()) {
+                while (rows.next()) {
+                    result.add(new Debit(rows.getString("request_id"), rows.getInt("book_id"),
+                            rows.getString("title"), rows.getDouble("price"), rows.getInt("quantity")));
+                }
+            }
+        }
+        return result;
+    }
+
+    // Same key and same outcome are replay-safe. A different outcome aborts the whole transaction.
+    private static void mirrorReceipts(Connection db, List<Debit> receipts) throws SQLException {
+        try (var save = db.prepareStatement("""
+                INSERT INTO purchase_results(request_id, book_id, title, price, quantity)
+                VALUES (?, ?, ?, ?, ?)
+                ON CONFLICT(request_id) DO UPDATE SET request_id=excluded.request_id
+                WHERE purchase_results.book_id=excluded.book_id AND purchase_results.title=excluded.title
+                  AND purchase_results.price=excluded.price AND purchase_results.quantity=excluded.quantity
+                """)) {
+            for (Debit debit : receipts) {
+                if (debit == null || debit.key() == null || debit.key().isBlank() || debit.bookId() <= 0
+                        || debit.title() == null || debit.price() < 0 || !Double.isFinite(debit.price())
+                        || debit.quantity() < 0) throw new IllegalArgumentException("Invalid receipt");
+                save.setString(1, debit.key());
+                save.setInt(2, debit.bookId());
+                save.setString(3, debit.title());
+                save.setDouble(4, debit.price());
+                save.setInt(5, debit.quantity());
+                if (save.executeUpdate() != 1) throw new SQLException("Conflicting purchase receipt");
+            }
+        }
+    }
+
     record Seed(int id, String title, String topic, double price, int quantity, long version) {}
 
     static List<Seed> exportBooks() throws SQLException {
@@ -217,7 +258,7 @@ public class CatalogDatabase {
 
     // Only authenticated bootstrap can replace a version-one seed with migrated Lab 1 data.
     // Never roll back a newer version or silently discard an unexpected local book.
-    static void installBooks(List<Seed> books) throws SQLException {
+    static void installBooks(List<Seed> books, List<Debit> receipts) throws SQLException {
         if (books == null || books.isEmpty()) throw new IllegalArgumentException("Missing catalog");
         String sql = """
                 INSERT INTO books(id,title,topic,price,quantity,version) VALUES(?,?,?,?,?,?)
@@ -248,6 +289,13 @@ public class CatalogDatabase {
                 try (var count = db.createStatement(); var row = count.executeQuery("SELECT COUNT(*) FROM books")) {
                     if (!row.next() || row.getInt(1) != books.size()) throw new SQLException("Catalog size mismatch");
                 }
+                if (receipts == null || receipts.stream().anyMatch(r -> r == null || !ids.contains(r.bookId()))) {
+                    throw new IllegalArgumentException("Invalid receipt set");
+                }
+                mirrorReceipts(db, receipts);
+                try (var count = db.createStatement(); var row = count.executeQuery("SELECT COUNT(*) FROM purchase_results")) {
+                    if (!row.next() || row.getInt(1) != receipts.size()) throw new SQLException("Receipt count mismatch");
+                }
                 db.commit();
             } catch (SQLException | RuntimeException e) {
                 db.rollback();
@@ -264,6 +312,12 @@ public class CatalogDatabase {
      */
     static ReplicationStatus applyReplicatedUpdate(int id, double price, int quantity, long version)
             throws SQLException {
+        return applyReplicatedUpdate(id, price, quantity, version, null);
+    }
+
+    static ReplicationStatus applyReplicatedUpdate(int id, double price, int quantity, long version, Debit debit)
+            throws SQLException {
+        if (debit != null && debit.bookId() != id) throw new IllegalArgumentException("Receipt book mismatch");
         if (id <= 0 || version <= 0 || quantity < 0 || !Double.isFinite(price) || price < 0) {
             throw new IllegalArgumentException("Invalid book ID, version, quantity or price.");
         }
@@ -287,6 +341,9 @@ public class CatalogDatabase {
                 }
                 ReplicationStatus status = changed == 1 ? ReplicationStatus.APPLIED
                         : classifySkippedUpdate(connection, id, price, quantity, version);
+                if (debit != null && (status == ReplicationStatus.APPLIED || status == ReplicationStatus.DUPLICATE)) {
+                    mirrorReceipts(connection, List.of(debit));
+                }
                 connection.commit();
                 return status;
             } catch (SQLException | RuntimeException e) {

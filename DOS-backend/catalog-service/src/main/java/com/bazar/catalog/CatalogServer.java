@@ -206,7 +206,11 @@ public class CatalogServer {
             }
 
             try {
-                DecrementResult result = CatalogDatabase.decrement(id, req.headers("Idempotency-Key"));
+                String key = req.headers("Idempotency-Key");
+                if (key != null && !key.matches("[a-zA-Z0-9._:-]{1,128}")) {
+                    return error(res, 400, "INVALID_KEY", "Invalid idempotency key.");
+                }
+                DecrementResult result = CatalogDatabase.decrement(id, key);
 
                 switch (result.status()) {
                     case SUCCESS -> {
@@ -299,7 +303,7 @@ public class CatalogServer {
             if (image == null) throw new IllegalArgumentException();
             ready = false;
             CatalogReplication.invalidate(0, "reset");
-            CatalogDatabase.installBooks(image.books());
+            CatalogDatabase.installBooks(image.books(), image.receipts());
             ready = true;
             return GSON.toJson(Map.of("status", "READY"));
         } catch (IllegalArgumentException | JsonParseException e) {
@@ -329,7 +333,8 @@ public class CatalogServer {
             long version = numericField(payload, "version").longValueExact();
             if (quantity < 0 || version < 1) throw new IllegalArgumentException();
             CatalogReplication.invalidate(id, "evict");
-            var status = CatalogDatabase.applyReplicatedUpdate(id, price, quantity, version);
+            var debit = REQUEST_JSON.fromJson(payload.getAsJsonObject().get("debit"), CatalogDatabase.Debit.class);
+            var status = CatalogDatabase.applyReplicatedUpdate(id, price, quantity, version, debit);
             return switch (status) {
                 case APPLIED, DUPLICATE -> {
                     response.status(200);
