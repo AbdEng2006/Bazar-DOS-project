@@ -131,6 +131,8 @@ Docker Compose starts six containers for Lab 2. Each pair of replicas uses the s
 
 In Phase 3, the frontend alternates search and info requests between both catalogs. Purchases go to the first order service. Stock and price changes go to the first catalog. The second catalog can return stale data after a write until replication is implemented. Compose does not copy existing Lab 1 data to new volumes automatically.
 
+To check routing, run `python tests/round_robin.py` with Python 3 while other clients are idle. It checks the frontend's `X-Backend` response header for sequential and concurrent reads and sends invalid book IDs to check write routing without changing data.
+
 Open [http://localhost:3000](http://localhost:3000) to access the application.
 
 ### Check Container Status
