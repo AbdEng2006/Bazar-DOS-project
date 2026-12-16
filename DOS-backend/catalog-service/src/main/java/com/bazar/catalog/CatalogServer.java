@@ -95,6 +95,8 @@ public class CatalogServer {
             );
             return;
         }
+        var sync = replica.role() == ReplicaRole.PRIMARY
+                ? new CatalogReplication(replica.peerUrl(), System.getenv("REPLICATION_TOKEN")) : null;
         port(8091);
 
         get("/health", (req, res) -> {
@@ -173,7 +175,7 @@ public class CatalogServer {
 
 
 
-        post("/books/:id/decrement", directWrite(replica.role(), (req, res) -> {
+        post("/books/:id/decrement", directWrite(replica.role(), sync, (req, res) -> {
             res.type("application/json");
 
             int id;
@@ -193,7 +195,7 @@ public class CatalogServer {
             }
 
             try {
-                DecrementResult result = CatalogDatabase.decrement(id);
+                DecrementResult result = CatalogDatabase.decrement(id, req.headers("Idempotency-Key"));
 
                 switch (result.status()) {
                     case SUCCESS -> {
@@ -234,18 +236,22 @@ public class CatalogServer {
                 ));
             }
         }));
-        post("/books/:id/increment", directWrite(replica.role(), CatalogServer::increment));
-        put("/books/:id/price", directWrite(replica.role(), CatalogServer::updatePrice));
+        post("/books/:id/increment", directWrite(replica.role(), sync, CatalogServer::increment));
+        put("/books/:id/price", directWrite(replica.role(), sync, CatalogServer::updatePrice));
         String token = System.getenv("REPLICATION_TOKEN");
         put("/internal/replicate/books/:id", (req, res) ->
                 replicateBook(req, res, replica.role(), token));
 
         awaitInitialization();
+        if (sync != null) sync.start();
         System.out.println("CatalogServer started successfully!");
     }
 
     // Choose the handler at startup. A backup never runs ordinary write handlers.
-    private static Route directWrite(ReplicaRole role, Route handler) {
+    private static Route directWrite(ReplicaRole role, CatalogReplication sync, Route handler) {
+        if (sync != null) {
+            return (req, res) -> sync.write(updateBookId(req), req, res, handler);
+        }
         if (role != ReplicaRole.BACKUP) {
             return handler;
         }

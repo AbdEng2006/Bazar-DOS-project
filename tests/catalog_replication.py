@@ -112,6 +112,10 @@ if __name__ == "__main__":
     for role in ("PRIMARY", "STANDALONE"):
         with catalog(role) as port:
             expect(port, 403, "NOT_BACKUP", snapshot)
+            if role == "PRIMARY":
+                assert call(port, "POST", "/books/1/decrement")[0] == 503
+                print("PASS primary refuses writes without its backup")
+                continue
             assert call(port, "PUT", "/books/1/price", {"price": 15})[0] == 200
             assert call(port, "POST", "/books/1/increment", {"quantity": 2})[0] == 200
             assert call(port, "POST", "/books/1/decrement")[0] == 200

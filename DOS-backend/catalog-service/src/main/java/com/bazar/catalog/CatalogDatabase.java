@@ -82,6 +82,12 @@ public class CatalogDatabase {
                 statement.executeUpdate(sql);
                 ensureVersionColumn(statement);
                 statement.executeUpdate(seedSql);
+                statement.executeUpdate("""
+                        CREATE TABLE IF NOT EXISTS purchase_results (
+                            request_id TEXT PRIMARY KEY, book_id INTEGER NOT NULL,
+                            title TEXT NOT NULL, price REAL NOT NULL, quantity INTEGER NOT NULL
+                        )
+                        """);
                 connection.commit();
             } catch (SQLException e) {
                 connection.rollback();
@@ -179,6 +185,22 @@ public class CatalogDatabase {
     }
 
 
+    record Snapshot(int id, double price, int quantity, long version) {}
+
+    static List<Snapshot> snapshots(int id) throws SQLException {
+        var books = new ArrayList<Snapshot>();
+        try (var db = getConnection();
+             var query = db.prepareStatement("SELECT id, price, quantity, version FROM books WHERE ?1 = 0 OR id = ?1")) {
+            query.setInt(1, id);
+            try (var rows = query.executeQuery()) {
+                while (rows.next()) {
+                    books.add(new Snapshot(rows.getInt(1), rows.getDouble(2), rows.getInt(3), rows.getLong(4)));
+                }
+            }
+        }
+        return books;
+    }
+
     enum ReplicationStatus { APPLIED, DUPLICATE, STALE, CONFLICT, BOOK_NOT_FOUND }
 
     /**
@@ -248,7 +270,7 @@ public class CatalogDatabase {
         }
         return updateBook("""
                 UPDATE books
-                SET quantity = quantity + ?1
+                SET quantity = quantity + ?1, version = version + 1
                 WHERE id = ?2 AND quantity <= 2147483647 - ?1
                 RETURNING title, price, quantity;
                 """, id, quantity);
@@ -260,7 +282,7 @@ public class CatalogDatabase {
         }
         return updateBook("""
                 UPDATE books
-                SET price = ?1
+                SET price = ?1, version = version + 1
                 WHERE id = ?2
                 RETURNING title, price, quantity;
                 """, id, price);
@@ -295,9 +317,14 @@ public class CatalogDatabase {
      * @throws SQLException if the operation cannot be completed
      */
     public static DecrementResult decrement(int id) throws SQLException {
+        return decrement(id, null);
+    }
+
+    // The primary serializes stock writes. Save the receipt in the same transaction as the debit.
+    static DecrementResult decrement(int id, String key) throws SQLException {
         String updateSql = """
                 UPDATE books
-                SET quantity = quantity - 1
+                SET quantity = quantity - 1, version = version + 1
                 WHERE id = ? AND quantity > 0;
                 """;
 
@@ -311,6 +338,22 @@ public class CatalogDatabase {
             connection.setAutoCommit(false);
 
             try {
+                if (key != null) {
+                    try (PreparedStatement prior = connection.prepareStatement(
+                            "SELECT * FROM purchase_results WHERE request_id = ?")) {
+                        prior.setString(1, key);
+                        try (ResultSet row = prior.executeQuery()) {
+                            if (row.next()) {
+                                if (row.getInt("book_id") != id) {
+                                    throw new IllegalArgumentException("Purchase key reused for another book");
+                                }
+                                var book = new BookInfo(row.getString("title"), row.getDouble("price"),
+                                        row.getInt("quantity"));
+                                return new DecrementResult(DecrementStatus.SUCCESS, Optional.of(book));
+                            }
+                        }
+                    }
+                }
                 int updatedRows;
 
                 try (PreparedStatement statement =
@@ -357,6 +400,18 @@ public class CatalogDatabase {
                     }
                 }
 
+                if (key != null && result.status() == DecrementStatus.SUCCESS) {
+                    try (PreparedStatement save = connection.prepareStatement(
+                            "INSERT INTO purchase_results VALUES (?, ?, ?, ?, ?)")) {
+                        BookInfo book = result.book().orElseThrow();
+                        save.setString(1, key);
+                        save.setInt(2, id);
+                        save.setString(3, book.title());
+                        save.setDouble(4, book.price());
+                        save.setInt(5, book.quantity());
+                        save.executeUpdate();
+                    }
+                }
                 connection.commit();
                 return result;
 
