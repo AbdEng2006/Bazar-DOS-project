@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 810 485" width="810" height="485" font-family="Arial, sans-serif" fill="#153247"><rect width="810" height="485" fill="#f6f9fb"/>
+<text x="24" y="33" font-size="21">Mean client latency in milliseconds</text>
+<rect x="492" y="19" width="13" height="13" fill="#4771a0"/>
+<text x="513" y="32" font-size="15">Cache off</text>
+<rect x="634" y="19" width="13" height="13" fill="#007562"/>
+<text x="655" y="32" font-size="15">Cache on</text>
+<text x="24" y="87" font-size="15">Warm book detail</text>
+<rect x="195" y="65" width="74.97" height="15" fill="#4771a0"/>
+<text x="275.97" y="78" font-size="13">17.17</text>
+<rect x="195" y="85" width="43.12" height="15" fill="#007562"/>
+<text x="244.12" y="98" font-size="13">9.88</text>
+<text x="24" y="155" font-size="15">Warm topic search</text>
+<rect x="195" y="133" width="76.73" height="15" fill="#4771a0"/>
+<text x="277.73" y="146" font-size="13">17.58</text>
+<rect x="195" y="153" width="42.32" height="15" fill="#007562"/>
+<text x="243.32" y="166" font-size="13">9.70</text>
+<text x="24" y="223" font-size="15">Purchase</text>
+<rect x="195" y="201" width="486.37" height="15" fill="#4771a0"/>
+<text x="687.37" y="214" font-size="13">111.41</text>
+<rect x="195" y="221" width="515.00" height="15" fill="#007562"/>
+<text x="716.00" y="234" font-size="13">117.97</text>
+<text x="24" y="291" font-size="15">Detail after purchase</text>
+<rect x="195" y="269" width="82.58" height="15" fill="#4771a0"/>
+<text x="283.58" y="282" font-size="13">18.92</text>
+<rect x="195" y="289" width="70.11" height="15" fill="#007562"/>
+<text x="271.11" y="302" font-size="13">16.06</text>
+<text x="24" y="359" font-size="15">Price update</text>
+<rect x="195" y="337" width="234.99" height="15" fill="#4771a0"/>
+<text x="435.99" y="350" font-size="13">53.83</text>
+<rect x="195" y="357" width="291.49" height="15" fill="#007562"/>
+<text x="492.49" y="370" font-size="13">66.77</text>
+<text x="24" y="427" font-size="15">Detail after price edit</text>
+<rect x="195" y="405" width="76.76" height="15" fill="#4771a0"/>
+<text x="277.76" y="418" font-size="13">17.58</text>
+<rect x="195" y="425" width="78.51" height="15" fill="#007562"/>
+<text x="279.51" y="438" font-size="13">17.98</text>
+</svg>

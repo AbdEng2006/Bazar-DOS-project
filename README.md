@@ -1,63 +1,46 @@
-# Bazar.com — DOS Lab 1
+# Bazar.com — DOS Labs 1 and 2
 
 A distributed online bookstore project for **Distributed and Operating Systems (Fall 2026)**.
 
 ## Project Overview
 
-Bazar.com is a small bookstore that sells four books across two topics: **Distributed Systems** and **Undergraduate School**. The goal of this lab is to design, implement, deploy, and test a multi-tier application made of independent services communicating through HTTP REST APIs.
+Bazar.com started with four books in Lab 1 and now has seven across two topics, **Distributed Systems** and **Undergraduate School**. The services communicate through HTTP REST APIs.
 
-## Required Architecture
+## Lab 2 submission
 
-| Service | Responsibility |
-| --- | --- |
-| Frontend | Receives client requests and exposes search, info, and purchase operations |
-| Catalog | Stores book details (topic, price, quantity) and supports queries and updates |
-| Order | Processes purchases, consults the catalog, adjusts stock, and records orders |
+- [Design and run guide](docs/lab2/design.pdf) and [editable Word report](docs/lab2/design.docx)
+- [Captured output](docs/lab2/output.md)
+- [Performance measurements](docs/lab2/performance.md) and [raw timings](docs/lab2/timings.csv)
+- [API and tests](docs/lab2/testing.md)
 
-The three services must run independently in **three Linux Docker containers**, managed by **Docker Compose**. Services must be able to communicate via HTTP REST calls, and responses use JSON.
+The Java frontend alternates catalog reads on cache misses and alternates purchase entry points independently. The Order backup forwards purchases to its primary. The Catalog primary serializes stock and price changes. Each primary waits for its peer before returning success. Each backend uses its own SQLite volume.
 
-## Core Operations
+The in-memory frontend cache stores book details and topic lists. A catalog write evicts the book before the update. Requests arriving during an update bypass the cache and use the primary. The fixed catalog only changes prices and stock, so topic lists of IDs and titles stay valid.
 
-- `search(topic)` — list books matching a topic.
-- `info(item_number)` — retrieve information about a book.
-- `purchase(item_number)` — attempt to buy one copy, if available.
+### Lab 2 results
 
-The catalog must support query-by-topic, query-by-item, and updates to price or stock. The order service must keep a persistent record of orders.
+Four local trials measured 40 requests per operation in each cache mode. Warm book lookups averaged 17.17 ms without caching and 9.88 ms with caching. Topic searches dropped from 17.58 to 9.70 ms. Purchases rose from 111.41 to 117.97 ms. The three invalidation callbacks together averaged 15.01 ms per purchase and 14.70 ms per price edit. See the [comparison and methods](docs/lab2/performance.md).
 
-## Lab Requirements
+### Verify the running store
 
-- Support concurrent requests.
-- Persist catalog and order data on disk.
-- Use a lightweight implementation and a simple data store (e.g., CSV or SQLite).
-- Run and demonstrate the three services using Docker Compose.
-- Test requests and capture relevant output/logs.
-- Maintain meaningful Git history with multiple descriptive commits.
-- Submit source code, output samples, and a 2–3 page design report (in `docs/`).
+After startup, check that the Catalog backup reports `ready: true`. Run these commands in PowerShell with caching enabled.
 
-A GUI is **optional** according to the lab specification.
+```powershell
+Invoke-RestMethod http://localhost:8093/health
+1..2 | ForEach-Object {
+    $reply = Invoke-WebRequest -UseBasicParsing http://localhost:8090/info/5
+    $reply.Headers['X-Cache']
+    $reply.Headers['X-Backend']
+}
+```
 
+A cold lookup returns `MISS` then `HIT`. A warm entry can return two hits. For isolated purchase, recovery and consistency checks run `python tests/consistency.py`. Run `python tests/benchmark.py` to measure both cache modes and all three invalidation callbacks. See [test instructions](docs/lab2/testing.md) before refreshing the published results.
 
-## Project Status
+The primaries are fixed. Retry an interrupted purchase with its original `Idempotency-Key`. If replacing Order 2 with an empty database, restart Order 1 to replay historical orders.
 
-Bazar.com currently includes three Java backend services and a Next.js GUI.
+## Lab 1 archive
 
-The backend supports book searches, book information retrieval, and purchase processing through HTTP REST APIs. The Catalog and Order services use SQLite databases for persistent storage.
-
-Catalog also supports direct stock increases, one-copy decrements, and price updates. See the [Catalog update API](docs/api-contract.md#4-catalog-updates), [isolated integration checks](docs/testing.md#catalog-update-integration-checks), and [lab design report](docs/lab-design.md).
-
-The Next.js GUI is integrated with the Java frontend service and supports searching for books, viewing book details, and purchasing available books.
-
-All four application components are containerized and can run together using Docker Compose. Named Docker volumes preserve Catalog and Order database files across container restarts and recreation.
-
-Manual end-to-end testing covered service communication, purchases, and inventory updates. Separate Docker checks verified last-copy concurrency and persistence across a restart. See [Concurrency and Purchase Testing](docs/testing.md).
-
-## Collaboration
-
-Work is coordinated through GitHub. We plan to use feature branches, clear commit messages, and pull requests for review before merging into `main`.
-
-## Source
-
-Course handout: *Lab 1 — Bazar.com: A Multi-tier Online Book Store*.
+See the [original design](docs/lab-design.md), [API contract](docs/api-contract.md), [output](docs/lab-output.md) and [tests](docs/testing.md) for the earlier single-replica implementation.
 
 ## Project Structure
 
@@ -88,6 +71,11 @@ The Next.js GUI is an optional presentation layer above the required frontend se
 - Docker Desktop with Docker Compose.
 - Java JDK 24 and Maven to package the backend services.
 - Node.js is not required on the host when running the GUI through Docker.
+- Python 3.10+ for setup, tests and benchmarks.
+
+### Configure the lab
+
+From the repository root run `python setup_lab.py` once (or `py setup_lab.py` on Windows). It writes a random shared token to the ignored local `.env` file. Keep this file private. Alternatively set `CATALOG_REPLICATION_TOKEN` in the shell. Compose requires a non-empty value. This setup assumes a trusted local Docker network.
 
 ### Build the Java Services
 
@@ -118,7 +106,7 @@ From the repository root, run:
 docker compose up --build -d
 ```
 
-Docker Compose builds and starts four containers:
+Docker Compose starts six containers for Lab 2. Each pair of replicas uses the same image.
 
 | Component | Port | Description |
 | --- | --- | --- |
@@ -126,6 +114,10 @@ Docker Compose builds and starts four containers:
 | Frontend Service | 8090 | Routes API requests |
 | Catalog Service | 8091 | Book catalog and inventory |
 | Order Service | 8092 | Purchase processing |
+| Catalog 2 | 8093 | Independent catalog, internal port 8091 |
+| Order 2 | 8094 | Forwards purchases to Order 1, which debits Catalog 1 |
+
+Use the Java frontend on port 8090 for normal client calls. The internal Docker ports of the second replicas match the first pair. To compare caching modes set `CACHE_ENABLED=false` or `true` in the root `.env` and run `docker compose up -d` again. The default is enabled. See [the lab checks](docs/lab2/testing.md) for reproducible tests.
 
 Open [http://localhost:3000](http://localhost:3000) to access the application.
 
@@ -133,6 +125,9 @@ Open [http://localhost:3000](http://localhost:3000) to access the application.
 
 ```powershell
 docker compose ps
+foreach ($port in 8090..8094) {
+    Invoke-RestMethod "http://localhost:$port/health"
+}
 ```
 
 ### View Logs
@@ -153,6 +148,8 @@ The Catalog and Order services use SQLite databases stored in named Docker volum
 
 - `bazar-catalog-db-data` stores Catalog's `/data/catalog.db`.
 - `bazar-order-data` stores Order's `/data/orders.db`.
+- `bazar-catalog-2-data` stores the second catalog's `/data/catalog.db`.
+- `bazar-order-2-data` stores the second order service's `/data/orders.db`.
 
 Docker Compose creates these volumes automatically when needed. Existing volumes with the same names are reused.
 

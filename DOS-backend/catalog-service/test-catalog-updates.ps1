@@ -96,7 +96,7 @@ try {
 
     $search = Request GET "$frontendUrl/search/distributed%20systems"
     Assert-Equal $search.Status 200 'Search HTTP status'
-    Assert-Equal ($search.Json.id -join ',') '1,2' 'Distributed systems book IDs'
+    Assert-Equal ($search.Json.id -join ',') '1,2,5' 'Distributed systems book IDs'
     $search.Json | ForEach-Object { Write-Output ("{0}: {1}" -f $_.id, $_.title) }
     $details = Request GET "$frontendUrl/info/2"
     Assert-Equal $details.Status 200 'Info HTTP status'

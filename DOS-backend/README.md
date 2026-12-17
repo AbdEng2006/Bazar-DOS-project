@@ -131,7 +131,7 @@ To stop a service, use the Stop button in IntelliJ IDEA.
 
 ### Option 2: Run using Docker Compose
 
-Docker Compose starts the three Java backend services and the Next.js GUI in separate containers.
+Docker Compose runs six containers. One Java frontend routes requests to two Catalog replicas and two Order replicas. The Next.js GUI connects to the Java frontend.
 
 **Prerequisites:**
 - Docker Desktop with Docker Compose.
@@ -156,9 +156,10 @@ If Maven is not available from the terminal, use the Maven `package` lifecycle g
 
 The Maven Shade Plugin produces executable JAR files that are copied into the Docker images.
 
-Start the application from the repository root:
+From the repository root, [initialize the shared token](../README.md#configure-the-lab) before starting Compose.
 
 ```powershell
+python setup_lab.py
 docker compose up --build -d
 ```
 
@@ -212,7 +213,9 @@ Expected response:
 ```json
 {
   "status": "UP",
-  "service": "catalog"
+  "service": "catalog",
+  "role": "PRIMARY",
+  "ready": true
 }
 ```
 
@@ -225,11 +228,14 @@ Expected response:
 ```json
 {
   "status": "UP",
-  "service": "order"
+  "service": "order",
+  "role": "PRIMARY"
 }
 ```
 
-Each endpoint returns a fixed JSON response containing the service name and `"status": "UP"`. This confirms that the server can respond to the health route; it does not check storage, other services, or bookstore functionality. The examples are formatted for readability; the code returns compact JSON.
+These examples show the Compose primaries. Port 8093 serves the Catalog backup and 8094 serves the Order backup. Both report `"role": "BACKUP"`. Running a backend without replica settings selects `STANDALONE`.
+
+`UP` confirms the HTTP route responds. A recovering Catalog backup returns `"ready": false` until it has installed the primary snapshot. Its reads return 503 during that window, and the frontend retries on the primary. Order health describes its role and does not verify replication progress.
 
 ## Logging
 

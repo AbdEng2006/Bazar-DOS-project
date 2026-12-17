@@ -19,17 +19,30 @@ public class FrontendServer {
                 return "{\"status\":\"UP\",\"service\":\"frontend\"}";
             });
 
+            var cache = new BookCache();
+            String token = System.getenv().getOrDefault("REPLICATION_TOKEN", "");
+            post("/internal/cache/:id/:phase", (req, res) -> {
+                res.type("application/json");
+                if (token.isBlank() || !token.equals(req.headers("X-Replication-Token"))) {
+                    res.status(403);
+                    return "{\"code\":\"FORBIDDEN\"}";
+                }
+                String phase = req.params(":phase");
+                if (!java.util.Set.of("begin", "end", "evict", "reset").contains(phase)) {
+                    res.status(400);
+                    return "{\"code\":\"INVALID_PHASE\"}";
+                }
+                cache.invalidate(req.params(":id"), phase);
+                return "{\"status\":\"OK\"}";
+            });
+
             get("/search/:topic", (req, res) -> {
                 res.type("application/json");
 
                 String topic = req.params(":topic");
 
                 try {
-                    HttpResponse<String> catalogResponse = CatalogClient.search(topic);
-                    System.out.println("Frontend search returned HTTP " + catalogResponse.statusCode());
-
-                    res.status(catalogResponse.statusCode());
-                    return catalogResponse.body();
+                    return cache.read(topic, true, res);
                 } catch (IOException e) {
                     System.err.println("Catalog search request failed: " + e.getMessage());
 
@@ -53,11 +66,7 @@ public class FrontendServer {
                 String id = req.params(":id");
 
                 try {
-                    HttpResponse<String> catalogResponse = CatalogClient.info(id);
-                    System.out.println("Frontend info returned HTTP " + catalogResponse.statusCode());
-
-                    res.status(catalogResponse.statusCode());
-                    return catalogResponse.body();
+                    return cache.read(id, false, res);
                 } catch (IOException e) {
                     System.err.println("Catalog info request failed: " + e.getMessage());
 
@@ -81,11 +90,11 @@ public class FrontendServer {
                 String id = req.params(":id");
 
                 try {
-                    HttpResponse<String> orderResponse = OrderClient.purchase(id);
-                    System.out.println("Frontend purchase returned HTTP " + orderResponse.statusCode());
-
-                    res.status(orderResponse.statusCode());
-                    return orderResponse.body();
+                    String key = req.headers("Idempotency-Key");
+                    if (key == null) key = java.util.UUID.randomUUID().toString();
+                    res.header("Idempotency-Key", key);
+                    HttpResponse<String> orderResponse = OrderClient.purchase(id, key);
+                    return forwardResponse(res, orderResponse);
                 } catch (IOException e) {
                     System.err.println("Order purchase request failed: " + e.getMessage());
 
@@ -114,13 +123,25 @@ public class FrontendServer {
         }
     }
 
+    private static String forwardResponse(Response response, HttpResponse<String> upstream) {
+        // Report the actual responding service without advancing the read counter.
+        response.header("X-Backend", upstream.uri().getAuthority());
+        System.out.printf("%s %s -> %s HTTP %d%n", upstream.request().method(),
+                upstream.uri().getRawPath(), upstream.uri().getAuthority(), upstream.statusCode());
+        upstream.headers().firstValue("X-Invalidation-Us")
+                .ifPresent(value -> response.header("X-Invalidation-Us", value));
+        upstream.headers().firstValue("X-Cache-Callbacks-Us")
+                .ifPresent(value -> response.header("X-Cache-Callbacks-Us", value));
+        response.status(upstream.statusCode());
+        return upstream.body();
+    }
+
     private static String forwardCatalogUpdate(Request request, Response response, String operation) {
         response.type("application/json");
         try {
             HttpResponse<String> upstream = CatalogClient.update(
                     request.params(":id"), operation, request.requestMethod(), request.body());
-            response.status(upstream.statusCode());
-            return upstream.body();
+            return forwardResponse(response, upstream);
         } catch (IOException e) {
             System.err.println("Catalog " + operation + " request failed: " + e.getMessage());
         } catch (InterruptedException e) {
