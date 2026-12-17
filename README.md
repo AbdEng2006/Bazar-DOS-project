@@ -8,7 +8,7 @@ Bazar.com started with four books in Lab 1 and now has seven across two topics, 
 
 ## Lab 2 submission
 
-- [Design and run guide](docs/lab2/design.pdf)
+- [Design and run guide](docs/lab2/design.pdf) and [editable Word report](docs/lab2/design.docx)
 - [Captured output](docs/lab2/output.md)
 - [Performance measurements](docs/lab2/performance.md) and [raw timings](docs/lab2/timings.csv)
 - [API and tests](docs/lab2/testing.md)
@@ -16,6 +16,27 @@ Bazar.com started with four books in Lab 1 and now has seven across two topics, 
 The Java frontend alternates catalog reads on cache misses and alternates purchase entry points independently. The Order backup forwards purchases to its primary. The Catalog primary serializes stock and price changes. Each primary waits for its peer before returning success. Each backend uses its own SQLite volume.
 
 The in-memory frontend cache stores book details and topic lists. A catalog write evicts the book before the update. Requests arriving during an update bypass the cache and use the primary. The fixed catalog only changes prices and stock, so topic lists of IDs and titles stay valid.
+
+### Lab 2 results
+
+Four local trials measured 40 requests per operation in each cache mode. Warm book lookups averaged 17.17 ms without caching and 9.88 ms with caching. Topic searches dropped from 17.58 to 9.70 ms. Purchases rose from 111.41 to 117.97 ms. The three invalidation callbacks together averaged 15.01 ms per purchase and 14.70 ms per price edit. See the [comparison and methods](docs/lab2/performance.md).
+
+### Verify the running store
+
+After startup, check that the Catalog backup reports `ready: true`. Run these commands in PowerShell with caching enabled.
+
+```powershell
+Invoke-RestMethod http://localhost:8093/health
+1..2 | ForEach-Object {
+    $reply = Invoke-WebRequest -UseBasicParsing http://localhost:8090/info/5
+    $reply.Headers['X-Cache']
+    $reply.Headers['X-Backend']
+}
+```
+
+A cold lookup returns `MISS` then `HIT`. A warm entry can return two hits. For isolated purchase, recovery and consistency checks run `python tests/consistency.py`. Run `python tests/benchmark.py` to measure both cache modes and all three invalidation callbacks. See [test instructions](docs/lab2/testing.md) before refreshing the published results.
+
+The primaries are fixed. Retry an interrupted purchase with its original `Idempotency-Key`. If replacing Order 2 with an empty database, restart Order 1 to replay historical orders.
 
 ## Lab 1 archive
 
