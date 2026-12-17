@@ -54,9 +54,10 @@ Docker Compose runs the Next.js GUI together with the three Java backend service
 
 Before building the Docker images, [package each Java backend service using Maven](../README.md#build-the-java-services).
 
-From the repository root, start the application:
+From the repository root, [initialize the shared token](../README.md#configure-the-lab) before starting Compose.
 
 ```powershell
+python setup_lab.py
 docker compose up --build -d
 ```
 

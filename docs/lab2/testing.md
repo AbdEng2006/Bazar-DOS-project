@@ -42,7 +42,7 @@ python tests/consistency.py
 python tests/benchmark.py
 ```
 
-The bootstrap test upgrades a modified four-book database, replaces a running backup and compares both SQLite debit histories. The replication test covers permissions, validation and versions. The stack test compares both catalogs after writes and repeated debits. The purchase test compares order tables and races eight buyers. The consistency test adds cache isolation, invalidation and recovery after stopping each backup. The benchmark overwrites `docs/lab2/timings.csv` progressively. Wait for all four trials before using its output.
+The bootstrap test upgrades a modified four-book database, replaces a running backup and compares both SQLite debit histories. The replication test covers permissions, validation and versions. The stack test compares both catalogs after writes and repeated debits. The purchase test compares order tables and races eight buyers. The consistency test adds cache isolation, invalidation and recovery after stopping each backup. It compares both order databases during a Catalog outage. Order only writes a receipt with a confirmed order. Catalog records the debit key with the stock change so a retry can finish the order safely. The benchmark overwrites `docs/lab2/timings.csv` progressively. Wait for all four trials before using its output.
 
 The Java check exercises the database directly. Use a new file each time.
 

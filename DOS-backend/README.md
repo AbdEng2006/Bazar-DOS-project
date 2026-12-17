@@ -156,9 +156,10 @@ If Maven is not available from the terminal, use the Maven `package` lifecycle g
 
 The Maven Shade Plugin produces executable JAR files that are copied into the Docker images.
 
-Start the application from the repository root:
+From the repository root, [initialize the shared token](../README.md#configure-the-lab) before starting Compose.
 
 ```powershell
+python setup_lab.py
 docker compose up --build -d
 ```
 

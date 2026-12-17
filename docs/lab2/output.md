@@ -7,22 +7,22 @@ These excerpts are from the December 17, 2026 local verification. The existing C
 `docker compose ps --format '{{.Service}} {{.Status}}'` after applying the default cache settings
 
 ```text
-catalog Up 9 seconds
-catalog-2 Up 8 seconds
-frontend-service Up 7 seconds
+catalog Up 11 seconds
+catalog-2 Up 10 seconds
+frontend-service Up 8 seconds
 gui Up 2 days
-order Up 23 minutes
-order-2 Up 23 minutes
+order Up 38 seconds
+order-2 Up 36 seconds
 ```
 
 HTTP health checks on the published Java ports
 
 ```text
 8090 {"status":"UP","service":"frontend"}
-8091 {"ready":true,"status":"UP","role":"PRIMARY","service":"catalog"}
+8091 {"status":"UP","ready":true,"service":"catalog","role":"PRIMARY"}
 8092 {"service":"order","role":"PRIMARY","status":"UP"}
-8093 {"role":"BACKUP","service":"catalog","ready":true,"status":"UP"}
-8094 {"status":"UP","service":"order","role":"BACKUP"}
+8093 {"status":"UP","ready":true,"service":"catalog","role":"BACKUP"}
+8094 {"status":"UP","role":"BACKUP","service":"order"}
 ```
 
 Earlier December 16 migration check, before and after row comparison on the existing volumes, excluding the newly added version column from the old-row projection
@@ -43,7 +43,7 @@ With caching disabled, `python tests/round_robin.py` used invalid IDs for write 
 
 ```text
 Order rotation and primary-only inventory writes OK. Sequential reads: ['catalog:8091', 'catalog-2:8091', 'catalog:8091', 'catalog-2:8091']
-Concurrent reads: Counter({'catalog-2:8091': 20, 'catalog:8091': 20})
+Concurrent reads: Counter({'catalog:8091': 20, 'catalog-2:8091': 20})
 ```
 
 With caching restored, two calls to `GET /info/5` through 8090 and one to `GET /api/info/5` through 3000 returned the following. All three lines include the X-Cache and X-Backend headers.
@@ -89,19 +89,19 @@ A first startup attempt timed out. The repeat completed. After a backup restart 
 
 ## Purchases, invalidation and recovery
 
-`python tests/consistency.py` in a disposable Docker network. The last-copy statuses are sorted. The first three orders cover a replay, a purchase to leave one copy and a single successful buyer in the race. The other two are the cache check and the post-recovery purchase.
+`python tests/consistency.py` in a disposable Docker network. The last-copy statuses are sorted. The first three orders cover a replay, a purchase to leave one copy and a single successful buyer in the race. The next order tests cache eviction. With the Catalog backup offline, a failed purchase leaves four matching orders and no extra receipt. Retrying the key after recovery produces the fifth order.
 
 ```text
-PASS same key via both order servers: {'orderId': 1, 'title': 'How to get a good grade in DOS in 40 minutes a day', 'quantity': 3}
+PASS same key via both order servers: {'quantity': 3, 'title': 'How to get a good grade in DOS in 40 minutes a day', 'orderId': 1}
 PASS last copy race: [201, 409, 409, 409, 409, 409, 409, 409]
 PASS both databases match including IDs, timestamps and receipts: 3 orders
-price invalidation microseconds 7763
+price invalidation microseconds 32206
 /info/5 MISS catalog:8091 {'title': 'How to finish Project 3 on time', 'price': 17.25, 'quantity': 5}
 /info/05 HIT frontend-cache {'title': 'How to finish Project 3 on time', 'price': 17.25, 'quantity': 5}
-increment invalidation microseconds 5387
+increment invalidation microseconds 20111
 /info/5 MISS catalog-2:8091 {'title': 'How to finish Project 3 on time', 'price': 17.25, 'quantity': 8}
 /info/05 HIT frontend-cache {'title': 'How to finish Project 3 on time', 'price': 17.25, 'quantity': 8}
-decrement invalidation microseconds 4640
+decrement invalidation microseconds 29712
 /info/5 MISS catalog:8091 {'title': 'How to finish Project 3 on time', 'price': 17.25, 'quantity': 7}
 /info/05 HIT frontend-cache {'title': 'How to finish Project 3 on time', 'price': 17.25, 'quantity': 7}
 /info/5 MISS catalog-2:8091 {'title': 'How to finish Project 3 on time', 'price': 17.25, 'quantity': 6}
@@ -112,6 +112,8 @@ decrement invalidation microseconds 4640
 PASS invalid book ID cannot hit a cached search
 PASS price, restock, debit, purchase, search and authorization
 PASS offline backup refuses new inventory change
+PASS both databases match including IDs, timestamps and receipts: 4 orders
+PASS unconfirmed purchase leaves no unmatched receipt
 PASS catalog backup recovery and subsequent restock
 PASS both databases match including IDs, timestamps and receipts: 5 orders
 PASS order backup recovery and single debit on retry
