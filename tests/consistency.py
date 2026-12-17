@@ -57,6 +57,10 @@ if __name__ == "__main__":
         assert result[0] == 503, result
         assert stack.call("catalog", "/info/5")[1]["quantity"] == 6
         print("PASS offline backup refuses new inventory change")
+        interrupted = {"Idempotency-Key": "catalog-down"}
+        assert stack.call("order", "/purchase/5", "POST", headers=interrupted)[0] == 503
+        verify_orders(stack, 4)
+        print("PASS unconfirmed purchase leaves no unmatched receipt")
         stack.restart_stopped("catalog-2")
         await_snapshot(stack)
         result = stack.call("frontend", "/books/5/increment", "POST", {"quantity": 1})
@@ -65,7 +69,7 @@ if __name__ == "__main__":
         print("PASS catalog backup recovery and subsequent restock")
 
         docker("stop", "-t", "1", stack.ids["order-2"])
-        key = {"Idempotency-Key": "recover-order"}
+        key = interrupted
         result = stack.call("order", "/purchase/5", "POST", headers=key)
         assert result[0] == 503, result
         assert stack.call("catalog", "/info/5")[1]["quantity"] == 7

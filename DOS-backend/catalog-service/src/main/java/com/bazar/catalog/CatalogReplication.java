@@ -105,7 +105,7 @@ final class CatalogReplication {
             long micros = invalidate(id, "begin");
             Object response = handler.handle(req, res);
             if (res.status() == 200) {
-                String key = req.pathInfo().endsWith("/decrement") ? req.headers("Idempotency-Key") : null;
+                String key = req.attribute("debitKey");
                 for (var book : CatalogDatabase.snapshots(id)) replicate(book, key);
             }
             // Reads in the write window bypass the cache and go to the primary.

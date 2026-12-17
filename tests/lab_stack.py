@@ -111,7 +111,8 @@ def catalog_checks(stack):
         status, book, _ = call("catalog", "/books/1/decrement", "POST", headers=headers)
         assert status == 200 and book["quantity"] == 5, (status, book)
     assert call("catalog-2", "/info/1")[1] == book
-    print("PASS synchronous catalog replication and debit replay")
+    assert call("catalog", "/books/2/decrement", "POST", headers=headers)[0] == 409
+    print("PASS synchronous catalog replication, debit replay and key conflict")
 
 
 if __name__ == "__main__":

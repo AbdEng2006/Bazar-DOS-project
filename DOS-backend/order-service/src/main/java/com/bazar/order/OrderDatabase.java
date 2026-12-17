@@ -138,25 +138,14 @@ public class OrderDatabase {
         }
     }
 
-    // A NULL order_id records an in-flight purchase before contacting Catalog.
-    static boolean reserve(String key, int book) throws SQLException {
+    // Older deployments could leave a reservation after a timeout. Honor its book binding.
+    static boolean matchesKey(String key, int book) throws SQLException {
         try (var db = getConnection();
-             var q = db.prepareStatement("""
-                    INSERT INTO receipts(request_id, book_id) VALUES (?,?)
-                    ON CONFLICT(request_id) DO UPDATE SET request_id=excluded.request_id
-                    WHERE book_id=excluded.book_id
-                    """)) {
+             var q = db.prepareStatement("SELECT book_id FROM receipts WHERE request_id=?")) {
             q.setString(1, key);
-            q.setInt(2, book);
-            return q.executeUpdate() == 1;
-        }
-    }
-
-    static void cancel(String key) throws SQLException {
-        try (var db = getConnection();
-             var q = db.prepareStatement("DELETE FROM receipts WHERE request_id=? AND order_id IS NULL")) {
-            q.setString(1, key);
-            q.executeUpdate();
+            try (var row = q.executeQuery()) {
+                return !row.next() || row.getInt(1) == book;
+            }
         }
     }
 

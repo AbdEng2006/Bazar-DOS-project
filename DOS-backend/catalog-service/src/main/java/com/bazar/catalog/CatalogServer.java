@@ -211,6 +211,7 @@ public class CatalogServer {
                     return error(res, 400, "INVALID_KEY", "Invalid idempotency key.");
                 }
                 DecrementResult result = CatalogDatabase.decrement(id, key);
+                if (key != null) req.attribute("debitKey", key);
 
                 switch (result.status()) {
                     case SUCCESS -> {
@@ -239,6 +240,8 @@ public class CatalogServer {
                     );
                 }
 
+            } catch (IllegalArgumentException e) {
+                return error(res, 409, "KEY_CONFLICT", "Purchase key belongs to another book.");
             } catch (SQLException e) {
                 System.err.println(
                         "Catalog decrement failed: " + e.getMessage()

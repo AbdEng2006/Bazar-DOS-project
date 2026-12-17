@@ -183,12 +183,13 @@ public class OrderServer {
                 return error(res, 503, "BACKUP_UNAVAILABLE");
             }
         }
-        if (!OrderDatabase.reserve(key, id)) return error(res, 409, "KEY_CONFLICT");
+        // process() serializes purchases. Catalog durably binds the key to its debit.
+        // Write the order and its receipt together only after a confirmed debit.
+        if (!OrderDatabase.matchesKey(key, id)) return error(res, 409, "KEY_CONFLICT");
         Entry order = OrderDatabase.lookup(key);
         if (order == null) {
             var debit = CatalogClient.decrementStock(id, key);
             if (debit.statusCode() == 404 || debit.statusCode() == 409) {
-                OrderDatabase.cancel(key);
                 res.status(debit.statusCode());
                 return debit.body();
             }
