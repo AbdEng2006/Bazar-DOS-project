@@ -44,7 +44,7 @@ final class CatalogReplication {
         return client.send(builder.timeout(Duration.ofSeconds(3)).build(), HttpResponse.BodyHandlers.ofString());
     }
 
-    private void replicate(CatalogDatabase.Snapshot book, String key) throws Exception {
+    private long replicate(CatalogDatabase.Snapshot book, String key) throws Exception {
         var payload = gson.toJsonTree(book).getAsJsonObject();
         if (key != null) {
             var results = CatalogDatabase.receipts(key);
@@ -57,6 +57,8 @@ final class CatalogReplication {
         if (reply.statusCode() != 200) {
             throw new IOException("Book " + book.id() + " replication HTTP " + reply.statusCode());
         }
+        // Missing telemetry must not turn an acknowledged write into a failed purchase.
+        return reply.headers().firstValueAsLong("X-Backup-Eviction-Us").orElse(-1);
     }
 
     record Health(String role, boolean ready) {}
@@ -103,13 +105,17 @@ final class CatalogReplication {
             if (needsSync || !ready()) synchronizeAll();
             pending.add(id);
             long micros = invalidate(id, "begin");
+            long backup = -1;
             Object response = handler.handle(req, res);
             if (res.status() == 200) {
                 String key = req.attribute("debitKey");
-                for (var book : CatalogDatabase.snapshots(id)) replicate(book, key);
+                for (var book : CatalogDatabase.snapshots(id)) backup = replicate(book, key);
             }
             // Reads in the write window bypass the cache and go to the primary.
-            invalidate(id, "end");
+            long release = invalidate(id, "end");
+            if (backup >= 0) {
+                res.header("X-Cache-Callbacks-Us", micros + "," + backup + "," + release);
+            }
             pending.remove(id);
             res.header("X-Invalidation-Us", Long.toString(micros));
             return response;

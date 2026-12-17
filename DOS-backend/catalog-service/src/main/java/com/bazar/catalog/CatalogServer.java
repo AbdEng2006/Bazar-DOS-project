@@ -335,7 +335,8 @@ public class CatalogServer {
             int quantity = numericField(payload, "quantity").intValueExact();
             long version = numericField(payload, "version").longValueExact();
             if (quantity < 0 || version < 1) throw new IllegalArgumentException();
-            CatalogReplication.invalidate(id, "evict");
+            long eviction = CatalogReplication.invalidate(id, "evict");
+            response.header("X-Backup-Eviction-Us", Long.toString(eviction));
             var debit = REQUEST_JSON.fromJson(payload.getAsJsonObject().get("debit"), CatalogDatabase.Debit.class);
             var status = CatalogDatabase.applyReplicatedUpdate(id, price, quantity, version, debit);
             return switch (status) {

@@ -130,6 +130,8 @@ public class FrontendServer {
                 upstream.uri().getRawPath(), upstream.uri().getAuthority(), upstream.statusCode());
         upstream.headers().firstValue("X-Invalidation-Us")
                 .ifPresent(value -> response.header("X-Invalidation-Us", value));
+        upstream.headers().firstValue("X-Cache-Callbacks-Us")
+                .ifPresent(value -> response.header("X-Cache-Callbacks-Us", value));
         response.status(upstream.statusCode());
         return upstream.body();
     }

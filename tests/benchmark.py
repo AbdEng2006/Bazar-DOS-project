@@ -20,6 +20,14 @@ def trial(run, enabled):
                 assert headers["X-Cache"] == (cache if enabled else "DISABLED"), (label, headers.items())
             if i >= 0:
                 samples.append([run, int(enabled), i, label, round(ms, 4), headers["X-Backend"]])
+            if label in ("purchase", "price_update"):
+                phases = [int(x) for x in headers["X-Cache-Callbacks-Us"].split(",")]
+                assert len(phases) == 3 and all(x > 0 if enabled else x == 0 for x in phases), phases
+                if label == "price_update":
+                    assert phases[0] == int(headers["X-Invalidation-Us"])
+                if enabled and i >= 0:
+                    for phase, micros in zip(("begin", "evict", "end", "total"), phases + [sum(phases)]):
+                        samples.append([run, 1, i, label + "_" + phase, micros / 1000, "catalog-to-frontend"])
             return obj, headers
 
         status, _, _ = s.call("frontend", "/books/2/increment", "POST", {"quantity": 50})
@@ -31,11 +39,7 @@ def trial(run, enabled):
             book, _ = measure("after_buy", "/info/2", cache="MISS")
             assert receipt["quantity"] == book["quantity"]
             price = 30 + i
-            _, headers = measure("price_update", "/books/2/price", "PUT", {"price": price})
-            if enabled and i >= 0:
-                micros = int(headers["X-Invalidation-Us"])
-                assert micros > 0
-                samples.append([run, 1, i, "invalidate", micros / 1000, "catalog-to-frontend"])
+            measure("price_update", "/books/2/price", "PUT", {"price": price})
             book, _ = measure("after_price", "/info/2", cache="MISS")
             assert book["price"] == price
         assert s.call("catalog", "/info/2")[1] == s.call("catalog-2", "/info/2")[1] == book
@@ -48,11 +52,12 @@ if __name__ == "__main__":
     out.mkdir(parents=True, exist_ok=True)
     for run, enabled in enumerate([False, True, True, False], 1):
         rows.extend(trial(run, enabled))
-        with (out / "timings.csv").open("w", newline="") as file:
-            writer = csv.writer(file, lineterminator=chr(10))
-            writer.writerow(["run", "cache", "iteration", "operation", "ms", "backend"])
-            writer.writerows(rows)
         print("Completed run", run, "cache", enabled)
+    assert len(rows) == 800
+    with (out / "timings.csv").open("w", newline="") as file:
+        writer = csv.writer(file, lineterminator=chr(10))
+        writer.writerow(["run", "cache", "iteration", "operation", "ms", "backend"])
+        writer.writerows(rows)
     for op in sorted({row[3] for row in rows}):
         for enabled in (0, 1):
             values = [r[4] for r in rows if r[1] == enabled and r[3] == op]

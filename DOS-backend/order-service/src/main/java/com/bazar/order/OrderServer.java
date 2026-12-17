@@ -160,6 +160,7 @@ public class OrderServer {
                         .header("Idempotency-Key", key).timeout(Duration.ofSeconds(18))
                         .POST(HttpRequest.BodyPublishers.noBody()).build();
                 var reply = client.send(request, HttpResponse.BodyHandlers.ofString());
+                forwardTimings(reply, res);
                 res.status(reply.statusCode());
                 return reply.body();
             }
@@ -187,13 +188,15 @@ public class OrderServer {
         // Write the order and its receipt together only after a confirmed debit.
         if (!OrderDatabase.matchesKey(key, id)) return error(res, 409, "KEY_CONFLICT");
         Entry order = OrderDatabase.lookup(key);
-        if (order == null) {
+        boolean newOrder = order == null;
+        if (newOrder) {
             var debit = CatalogClient.decrementStock(id, key);
             if (debit.statusCode() == 404 || debit.statusCode() == 409) {
                 res.status(debit.statusCode());
                 return debit.body();
             }
             if (debit.statusCode() != 200) return error(res, 503, "CATALOG_UNCONFIRMED");
+            forwardTimings(debit, res);
             var book = GSON.fromJson(debit.body(), com.google.gson.JsonObject.class);
             String title = book.get("title").getAsString();
             int remaining = book.get("quantity").getAsInt();
@@ -205,8 +208,14 @@ public class OrderServer {
             replicate(order);
             syncPending = false;
         }
+        if (newOrder) System.out.println("bought book " + order.title());
         res.status(201);
         return GSON.toJson(Map.of("orderId", order.orderId(), "title", order.title(), "quantity", order.remaining()));
+    }
+
+    private static void forwardTimings(HttpResponse<String> reply, Response res) {
+        reply.headers().firstValue("X-Cache-Callbacks-Us")
+                .ifPresent(value -> res.header("X-Cache-Callbacks-Us", value));
     }
 
     private static String error(Response res, int status, String code) {
