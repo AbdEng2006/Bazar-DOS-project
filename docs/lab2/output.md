@@ -95,13 +95,13 @@ A first startup attempt timed out. The repeat completed. After a backup restart 
 PASS same key via both order servers: {'quantity': 3, 'title': 'How to get a good grade in DOS in 40 minutes a day', 'orderId': 1}
 PASS last copy race: [201, 409, 409, 409, 409, 409, 409, 409]
 PASS both databases match including IDs, timestamps and receipts: 3 orders
-price invalidation microseconds 32206
+price invalidation microseconds 9818
 /info/5 MISS catalog:8091 {'title': 'How to finish Project 3 on time', 'price': 17.25, 'quantity': 5}
 /info/05 HIT frontend-cache {'title': 'How to finish Project 3 on time', 'price': 17.25, 'quantity': 5}
-increment invalidation microseconds 20111
+increment invalidation microseconds 9575
 /info/5 MISS catalog-2:8091 {'title': 'How to finish Project 3 on time', 'price': 17.25, 'quantity': 8}
 /info/05 HIT frontend-cache {'title': 'How to finish Project 3 on time', 'price': 17.25, 'quantity': 8}
-decrement invalidation microseconds 29712
+decrement invalidation microseconds 9893
 /info/5 MISS catalog:8091 {'title': 'How to finish Project 3 on time', 'price': 17.25, 'quantity': 7}
 /info/05 HIT frontend-cache {'title': 'How to finish Project 3 on time', 'price': 17.25, 'quantity': 7}
 /info/5 MISS catalog-2:8091 {'title': 'How to finish Project 3 on time', 'price': 17.25, 'quantity': 6}
@@ -119,6 +119,17 @@ PASS both databases match including IDs, timestamps and receipts: 5 orders
 PASS order backup recovery and single debit on retry
 ```
 
+## Standalone regression check
+
+`DOS-backend/catalog-service/test-catalog-updates.ps1` with the seven-book catalog
+
+```text
+PASS invalid inputs, nonexistent books, and stock overflow
+PASS concurrent restocks and price updates
+bought book RPCs for Noobs
+PASS decrement, insufficient stock, and concurrent last-copy purchases
+```
+
 ## Performance
 
-The completed [benchmark](performance.md) captured 480 client timings plus 40 eviction timings in [timings.csv](timings.csv).
+The [four completed trials](performance.md) recorded 480 client timings and 240 callback timings. The [CSV](timings.csv) also includes 80 derived sums. Mean total callback time was 15.01 ms per purchase and 14.70 ms per price update.

@@ -14,7 +14,7 @@ Follow the [build and startup instructions](../../README.md#running-with-docker-
 
 For a purchase, supply a fresh key for each intended sale. Reuse it only when retrying that sale. Keys accept 1–128 letters, digits or characters from `._:-`. The frontend generates a UUID if omitted and echoes the key. Reusing a completed key for another book returns 409. An out-of-stock purchase returns 409. Unknown books return 404. A 503 may indicate an unconfirmed write. Retry a purchase with the same key after recovery. Check the actual inventory before repeating an increment.
 
-The frontend reports the serving backend in `X-Backend`. Read responses include `X-Cache` with HIT, MISS, BYPASS or DISABLED. Stock and price responses include `X-Invalidation-Us`, the primary's initial eviction round trip in microseconds, zero in the disabled experiment.
+The frontend reports the serving backend in `X-Backend`. Read responses include `X-Cache` with HIT, MISS, BYPASS or DISABLED. Stock and price responses include `X-Invalidation-Us`, the primary's initial eviction round trip in microseconds, zero in the disabled experiment. On fresh purchases and inventory writes, `X-Cache-Callbacks-Us` lists three comma-separated microsecond durations in execution order (begin, backup eviction, end). All three are zero with caching disabled. A receipt replay can skip the debit entirely.
 
 ## Internal protocol
 
@@ -42,7 +42,9 @@ python tests/consistency.py
 python tests/benchmark.py
 ```
 
-The bootstrap test upgrades a modified four-book database, replaces a running backup and compares both SQLite debit histories. The replication test covers permissions, validation and versions. The stack test compares both catalogs after writes and repeated debits. The purchase test compares order tables and races eight buyers. The consistency test adds cache isolation, invalidation and recovery after stopping each backup. It compares both order databases during a Catalog outage. Order only writes a receipt with a confirmed order. Catalog records the debit key with the stock change so a retry can finish the order safely. The benchmark overwrites `docs/lab2/timings.csv` progressively. Wait for all four trials before using its output.
+The bootstrap test upgrades a modified four-book database, replaces a running backup and compares both SQLite debit histories. The replication test covers permissions, validation and versions. The stack test compares both catalogs after writes and repeated debits. The purchase test compares order tables and races eight buyers. The consistency test adds cache isolation, invalidation and recovery after stopping each backup. It compares both order databases during a Catalog outage. Order only writes a receipt with a confirmed order. Catalog records the debit key with the stock change so a retry can finish the order safely. The benchmark replaces `docs/lab2/timings.csv` after all four trials complete. Refresh the chart and report when publishing new measurements.
+
+For the standalone regression check, run `./DOS-backend/catalog-service/test-catalog-updates.ps1` from PowerShell. It uses temporary containers and verifies the updated book list and one purchase log for the last copy.
 
 The Java check exercises the database directly. Use a new file each time.
 
